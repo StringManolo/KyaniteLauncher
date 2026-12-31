@@ -1,5 +1,6 @@
 # TODO:
 - Recovery mode (allow to swap launcher and mode directly from notifications) (unless it is manually disabled) (can be toggled on and off)
+- KyaniteLauncher Terminal mode is the default mode
 - Replace lock screen by its own (integrated lock screen that allows patron, pin, unlock, etc). (Need to be activated). (Among its festures, allows to unlock by moving the phone physically).
 - Setting to force everything at once (activates all permisions, replaces lock screen, home buttons, default launcher, etx). Goal is to allow KyaniteLauncher to replace everything at once without need for manually setup all settings at start.
 - Add language change support (using setedit strategy).
