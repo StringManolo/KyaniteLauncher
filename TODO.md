@@ -1,0 +1,17 @@
+# TODO:
+- Recovery mode (allow to swap launcher and mode directly from notifications) (unless it is manually disabled) (can be toggled on and off)
+- Replace lock screen by its own (integrated lock screen that allows patron, pin, unlock, etc). (Need to be activated). (Among its festures, allows to unlock by moving the phone physically).
+- Setting to force everything at once (activates all permisions, replaces lock screen, home buttons, default launcher, etx). Goal is to allow KyaniteLauncher to replace everything at once without need for manually setup all settings at start.
+- Add language change support (using setedit strategy).
+- Allow to control volume, lock the screen, poweroff, restart, toggle rotation, airplane mode, data, configure apns, configure dns, configure wifi, search new networks, change screenwallpaaper for lock screen, install / uninstall apps, rename apps, blue light filter toggle, app permisions, delete cache, force detention, delete all app data, swap prefered apps for each files, open files with specific apps, Chanage between vibrate, silence and sound modes, change ringtone and other sounds, change font size, query abiut all available sensors values, show device info like mac, phone number, hardware and software versions, etc. Manage batery settigns, accounts, set system VPN ...
+- Sudo mode on phone command (when phone is run, throws a popup with an OK confirm. This avoid malware on the background being able to use phone command without use interaction. 
+- Replace settings menu by its own cli. 
+- Add subcommands so TAB autocompletes then
+- Allow to enable/disable permissions directly from terminal (you need to accept them by clicking a popup (needed for security).
+- https://github.com/MuntashirAkon/SetEdit Setedit has a bunch of settings. Allow to change complex settings like setedit does. Add a warning popup, something like: "This settings can permanently damage and/or brick your device, so this settings are locked by a code) asking for a secret code to unlock the feature (1337). 
+- Full screenmode without showing status bar.
+- Integrated gestures (replace the phone own defined gestures, for example the 3 buttons or the gestures to go to home, back, open recents, etc). Allow to switch from phone command between phone buttons (moves everything up to allocate space).
+- Allow to switch kyaniteAndroid settings from phone command (so we can force fullscreen mode, windows, gui, themes, etc). The purpouse is not only customization, but also automation with a special profile. 
+- Need robustness for when KyaniteAndroid is not installed, the installed system breaks, etc). 
+- Add a recents screen. (Basically I want to swap every screen the phone has (but apps own interfaces by commands), like the settigns, the recents, the status bar...) 
+- Basically I want to swap everything I can to be controlled by Terminal. 
