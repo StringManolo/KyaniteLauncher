@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">KyaniteLauncher</string>
+  <string name="search">Buscar</string>
+  <string name="no_apps">No hay apps con ese nombre.</string>
+  <string name="settings">Ajustes</string>
+  <string name="mode">Modo</string>
+  <string name="mode_bar">Barra</string>
+  <string name="mode_grid">Rejilla</string>
+  <string name="mode_term">Terminal Kyanite</string>
+  <string name="theme">Tema</string>
+  <string name="hidden">Apps ocultas</string>
+  <string name="set_default">Usar como launcher predeterminado</string>
+  <string name="add_fav">Añadir a favoritos</string>
+  <string name="remove_fav">Quitar de favoritos</string>
+  <string name="hide">Ocultar</string>
+  <string name="unhide">Volver a mostrar</string>
+  <string name="lock">Bloquear</string>
+  <string name="unlock">Quitar bloqueo</string>
+  <string name="move">Mover</string>
+  <string name="move_hint">Toca la app con la que cambiarla</string>
+  <string name="info">Información de la app</string>
+  <string name="locked">Bloqueada</string>
+  <string name="auth">Confirma que eres tú</string>
+  <string name="need_lock">Primero configura un bloqueo de pantalla en Android.</string>
+  <string name="cant_open">No se pudo abrir la app.</string>
+  <string name="none_hidden">No hay apps ocultas.</string>
+  <string name="open_term">Abrir terminal</string>
+  <string name="all_apps">Todas las apps</string>
+  <string name="no_kyanite">KyaniteAndroid no está instalado.</string>
+  <string name="menu">Ajustes del launcher</string>
+  <string name="toggle">Mostrar todas las apps</string>
+  <string name="fav_full">Los favoritos están llenos.</string>
+</resources>

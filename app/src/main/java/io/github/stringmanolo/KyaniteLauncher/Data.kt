@@ -1,0 +1,78 @@
+package io.github.stringmanolo.KyaniteLauncher
+
+import android.content.Context
+import android.content.pm.LauncherApps
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.os.Process
+import java.text.Normalizer
+
+class Theme(val id: String, val label: String, val wall: Int, bar: String, accent: String, text: String = "#FFFFFF") {
+    val bar = Color.parseColor(bar)
+    val accent = Color.parseColor(accent)
+    val text = Color.parseColor(text)
+}
+
+val THEMES = listOf(
+    Theme("kyanite", "Kyanite", R.drawable.wall_kyanite, "#F214284A", "#62B0FF"),
+    Theme("dojo", "Dojo", R.drawable.wall_dojo, "#F22B2A27", "#E9E5DC"),
+    Theme("panel", "Panel", R.drawable.wall_panel, "#F237362F", "#62B0FF"),
+    Theme("samurai", "Samurái", R.drawable.wall_samurai, "#F20B0B0B", "#4D94FF"),
+    Theme("washi", "Washi", R.drawable.wall_washi, "#F21D2330", "#D2CBBA"),
+    Theme("sargadelos", "Sargadelos", R.drawable.wall_sargadelos, "#F20B2A6F", "#D5DDEA"),
+    Theme("cies", "Illas Cíes", R.drawable.wall_cies, "#F20B5258", "#D6E6E2"),
+    Theme("bandeira", "Bandeira", R.drawable.wall_bandeira, "#F210334D", "#4FB3E8"),
+    Theme("meigas", "Meigas", R.drawable.wall_meigas, "#F22A2038", "#6FB8FF")
+)
+
+enum class Mode(val label: Int) { BAR(R.string.mode_bar), GRID(R.string.mode_grid), TERMINAL(R.string.mode_term) }
+
+/** [key] is the flattened component name, stable across restarts. */
+class App(val key: String, val label: String, val pkg: String, val icon: Drawable) {
+    val search = plain(label)
+}
+
+fun plain(s: String): String =
+    Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+
+fun loadApps(ctx: Context): List<App> {
+    val launcher = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+    val density = ctx.resources.displayMetrics.densityDpi
+    return launcher.getActivityList(null, Process.myUserHandle())
+        .filter { it.applicationInfo.packageName != ctx.packageName }
+        .map { App(it.componentName.flattenToString(), it.label.toString(), it.applicationInfo.packageName, it.getIcon(density)) }
+        .sortedBy { it.search }
+}
+
+class Prefs(ctx: Context) {
+    private val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+
+    var mode: Mode
+        get() = Mode.values().firstOrNull { it.name == p.getString("mode", null) } ?: Mode.BAR
+        set(v) = p.edit().putString("mode", v.name).apply()
+
+    var theme: Theme
+        get() = THEMES.firstOrNull { it.id == p.getString("theme", null) } ?: THEMES[0]
+        set(v) = p.edit().putString("theme", v.id).apply()
+
+    /** Ordered lists are kept as one string per line. */
+    private fun list(name: String) = p.getString(name, "")!!.split('\n').filter { it.isNotEmpty() }
+    private fun save(name: String, v: List<String>) = p.edit().putString(name, v.joinToString("\n")).apply()
+
+    var favourites: List<String>
+        get() = list("favourites")
+        set(v) = save("favourites", v)
+    var order: List<String>
+        get() = list("order")
+        set(v) = save("order", v)
+    var hidden: List<String>
+        get() = list("hidden")
+        set(v) = save("hidden", v)
+    var locked: List<String>
+        get() = list("locked")
+        set(v) = save("locked", v)
+
+    var seeded: Boolean
+        get() = p.getBoolean("seeded", false)
+        set(v) = p.edit().putBoolean("seeded", v).apply()
+}
