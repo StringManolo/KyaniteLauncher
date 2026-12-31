@@ -1,5 +1,6 @@
 package io.github.stringmanolo.KyaniteLauncher
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Color
@@ -25,7 +26,9 @@ val THEMES = listOf(
     Theme("meigas", "Meigas", R.drawable.wall_meigas, "#F22A2038", "#6FB8FF")
 )
 
-enum class Mode(val label: Int) { BAR(R.string.mode_bar), GRID(R.string.mode_grid), TERMINAL(R.string.mode_term) }
+enum class Mode(val id: String, val label: Int) {
+    BAR("bar", R.string.mode_bar), GRID("grid", R.string.mode_grid), TERMINAL("terminal", R.string.mode_term)
+}
 
 /** [key] is the flattened component name, stable across restarts. */
 class App(val key: String, val label: String, val pkg: String, val icon: Drawable) {
@@ -45,6 +48,11 @@ fun loadApps(ctx: Context): List<App> {
 }
 
 class Prefs(ctx: Context) {
+    companion object {
+        /** Set when something outside MainActivity changed the settings, so that it redraws. */
+        @Volatile var changed = false
+    }
+
     private val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
     var mode: Mode
@@ -71,6 +79,13 @@ class Prefs(ctx: Context) {
     var locked: List<String>
         get() = list("locked")
         set(v) = save("locked", v)
+
+    fun isLocked(pkg: String) = locked.any { ComponentName.unflattenFromString(it)?.packageName == pkg }
+
+    /** "package signature" of the KyaniteAndroid allowed to use the phone commands; empty = off. */
+    var trusted: List<String>
+        get() = list("trusted")
+        set(v) = save("trusted", v)
 
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)

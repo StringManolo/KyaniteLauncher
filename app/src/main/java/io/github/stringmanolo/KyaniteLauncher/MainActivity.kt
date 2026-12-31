@@ -1,5 +1,6 @@
 package io.github.stringmanolo.KyaniteLauncher
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -9,8 +10,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -31,14 +32,14 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.TextClock
 import android.widget.Toast
 import java.util.concurrent.Executors
 
 private const val AUTH = 1
+private const val PERMISSION = 2
 private const val BAR_FAVOURITES = 8
 private const val DOCK = 5
-private val KYANITE = listOf("io.github.stringmanolo.KyaniteAndroid", "io.github.stringmanolo.KyaniteAndroid.debug")
+internal val KYANITE = listOf("io.github.stringmanolo.KyaniteAndroid", "io.github.stringmanolo.KyaniteAndroid.debug")
 
 class MainActivity : Activity() {
     private lateinit var prefs: Prefs
@@ -52,7 +53,6 @@ class MainActivity : Activity() {
     private var query = ""
     private var page = 0
     private var moving: App? = null
-    private var sentToTerminal = false
     private var afterAuth: (() -> Unit)? = null
     private var list: ListView? = null
 
@@ -77,6 +77,17 @@ class MainActivity : Activity() {
         launcherApps.registerCallback(changes, main)
         render()
         reload()
+        // not after the system recreated us: coming back from the terminal must not bounce into it again
+        if (savedInstanceState == null && prefs.mode == Mode.TERMINAL) openTerminal()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // something was changed from the terminal or by ConfirmActivity
+        if (Prefs.changed) {
+            Prefs.changed = false
+            render()
+        }
     }
 
     override fun onDestroy() {
@@ -119,10 +130,7 @@ class MainActivity : Activity() {
         moving = null
         hideKeyboard()
         render()
-        if (prefs.mode == Mode.TERMINAL) {
-            // Home from the terminal comes back here instead of bouncing into the terminal again.
-            if (sentToTerminal) sentToTerminal = false else openTerminal()
-        }
+        if (prefs.mode == Mode.TERMINAL) openTerminal()
     }
 
     @Suppress("DEPRECATION")
@@ -162,12 +170,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.argb(if (listing || query.isNotEmpty()) 170 else 45, 0, 0, 0))
         }
         root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-        when {
-            prefs.mode == Mode.BAR -> barScreen(content)
-            listing -> barScreen(content)
-            prefs.mode == Mode.GRID -> gridScreen(content)
-            else -> terminalScreen(content)
-        }
+        if (prefs.mode == Mode.GRID && !listing) gridScreen(content) else barScreen(content)
         content.requestApplyInsets()
     }
 
@@ -366,52 +369,21 @@ class MainActivity : Activity() {
         content.addView(dock, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    // ---- Terminal mode: the door to KyaniteAndroid
+    // ---- Terminal mode: a real terminal, KyaniteAndroid
 
-    private fun terminalScreen(content: LinearLayout) {
-        root.onSwipeUp = { listing = true; render(); focusSearch() }
-        root.onSwipeDown = { notifications() }
-        content.setBackgroundColor(Color.parseColor("#0B0E11"))
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(20))
-        }
-        content.addView(column, LinearLayout.LayoutParams(MATCH, MATCH))
-        val blue = Color.parseColor("#4FB3FF")
-        fun mono(text: String, size: Float, color: Int) = label(text, size, color).apply {
-            typeface = Typeface.MONOSPACE
-            maxLines = 3
-        }
-        column.addView(mono("K Y A N I T E", 26f, blue))
-        column.addView(mono("Secure. Light. Comfortable.", 13f, Color.LTGRAY))
-        column.addView(TextClock(this).apply {
-            format24Hour = "HH:mm  EEE d MMM"
-            format12Hour = "h:mm a  EEE d MMM"
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.GRAY)
-            setPadding(0, dp(20), 0, dp(20))
-        })
-        fun command(text: String, action: () -> Unit) = mono("root@kyanite:~ # $text", 15f, Color.WHITE).apply {
-            setPadding(0, dp(14), 0, dp(14))
-            setOnClickListener { action() }
-        }
-        column.addView(command(getString(R.string.open_term)) { openTerminal() })
-        column.addView(command(getString(R.string.all_apps)) { listing = true; render() })
-        column.addView(command(getString(R.string.settings)) { settings() })
-    }
-
+    /**
+     * In terminal mode, Home goes straight to KyaniteAndroid. Back from there lands on the search bar screen, so the
+     * launcher and its settings stay reachable (also if the terminal is missing or its lock is not passed).
+     */
     private fun openTerminal() {
         val intent = KYANITE.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
         if (intent == null) {
             toast(R.string.no_kyanite)
             return
         }
-        val app = apps.firstOrNull { it.pkg == intent.component?.packageName }
-        fun go() {
-            sentToTerminal = true
-            startActivity(intent)
-        }
-        if (app != null && app.key in prefs.locked) authenticate { go() } else go()
+        // asked by package: at start-up the app list is not loaded yet, and the lock must hold anyway
+        if (intent.component?.packageName?.let { prefs.isLocked(it) } == true) authenticate { startActivity(intent) }
+        else startActivity(intent)
     }
 
     // ---- Actions
@@ -489,7 +461,7 @@ class MainActivity : Activity() {
             }
         }
         actions += R.string.info to {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
+            appDetails(app.pkg)
         }
         choose(app.label, actions.map { getString(it.first) }) { actions[it].second() }
     }
@@ -503,7 +475,7 @@ class MainActivity : Activity() {
 
     @SuppressLint("InlinedApi")
     private fun settings() {
-        val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.set_default).map { getString(it) }
+        val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) }
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -512,16 +484,61 @@ class MainActivity : Activity() {
                     query = ""
                     page = 0
                     render()
+                    if (prefs.mode == Mode.TERMINAL) openTerminal()
                 }
                 1 -> choose(getString(R.string.theme), THEMES.map { it.label }) {
                     prefs.theme = THEMES[it]
                     render()
                 }
                 2 -> hiddenApps()
+                3 -> phoneSettings()
                 else -> startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
             }
         }
     }
+
+    /** The only place of the Kyanite apps that asks for these permissions. */
+    private fun phoneSettings() {
+        val on = Phone.enabled(this)
+        fun mark(value: Boolean, text: Int) = (if (value) "☑  " else "☐  ") + getString(text)
+        val permissions = listOf(
+            R.string.perm_contacts to Manifest.permission.READ_CONTACTS,
+            R.string.perm_read_sms to Manifest.permission.READ_SMS,
+            R.string.perm_send_sms to Manifest.permission.SEND_SMS,
+            R.string.perm_calls to Manifest.permission.CALL_PHONE
+        )
+        val items = mutableListOf(mark(on, R.string.phone_allow))
+        if (on) {
+            items += permissions.map { mark(Phone.granted(this, it.second), it.first) }
+            items += mark(Phone.canWrite(this), R.string.perm_brightness)
+            items += mark(Phone.canListen(this), R.string.perm_notifications)
+        }
+        choose(getString(R.string.phone), items) { i ->
+            if (i == 0) {
+                if (!Phone.enable(this, !on)) toast(R.string.no_kyanite)
+                phoneSettings()
+            } else if (i <= permissions.size) {
+                val permission = permissions[i - 1].second
+                // a granted permission can only be taken away in Android's own screen
+                if (Phone.granted(this, permission)) appDetails(packageName)
+                else requestPermissions(arrayOf(permission), PERMISSION)
+            } else if (i == permissions.size + 1) {
+                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+            } else {
+                startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode != PERMISSION) return
+        // refused twice, Android stops showing the question: its own screen is the way left
+        if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) toast(R.string.perm_refused)
+        else phoneSettings()
+    }
+
+    private fun appDetails(pkg: String) =
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
 
     private fun hiddenApps() {
         val hidden = apps.filter { it.key in prefs.hidden }

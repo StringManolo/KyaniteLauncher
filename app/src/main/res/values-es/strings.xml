@@ -25,10 +25,25 @@
   <string name="need_lock">Primero configura un bloqueo de pantalla en Android.</string>
   <string name="cant_open">No se pudo abrir la app.</string>
   <string name="none_hidden">No hay apps ocultas.</string>
-  <string name="open_term">Abrir terminal</string>
-  <string name="all_apps">Todas las apps</string>
   <string name="no_kyanite">KyaniteAndroid no está instalado.</string>
   <string name="menu">Ajustes del launcher</string>
   <string name="toggle">Mostrar todas las apps</string>
   <string name="fav_full">Los favoritos están llenos.</string>
+  <string name="open">Abrir</string>
+  <string name="phone">Comandos del teléfono</string>
+  <string name="phone_allow">Permitir el comando phone de Kyanite</string>
+  <string name="perm_contacts">Contactos</string>
+  <string name="perm_read_sms">Leer SMS</string>
+  <string name="perm_send_sms">Enviar SMS</string>
+  <string name="perm_calls">Llamadas</string>
+  <string name="perm_brightness">Brillo de pantalla</string>
+  <string name="perm_notifications">Leer notificaciones</string>
+  <string name="perm_refused">Permiso denegado. Puedes concederlo en Información de la app.</string>
+  <string name="phone_off">Primero permite el comando phone en KyaniteLauncher (Ajustes, Comandos del teléfono).</string>
+  <string name="no_permission">KyaniteLauncher no tiene ese permiso.</string>
+  <string name="bad_request">Número no válido, o mensaje vacío o de más de 480 caracteres.</string>
+  <string name="confirm_sms">¿Enviar SMS a %1$s?</string>
+  <string name="confirm_call">¿Llamar a %1$s?</string>
+  <string name="send">Enviar</string>
+  <string name="call">Llamar</string>
 </resources>

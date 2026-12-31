@@ -1,0 +1,156 @@
+package io.github.stringmanolo.KyaniteLauncher
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The parts of the `phone` command that need a permission. The permissions belong to this app (which has no internet),
+ * KyaniteAndroid only asks. Reading is allowed once the user turns phone commands on, and only to the KyaniteAndroid that
+ * was installed at that moment (same signature). Sending and calling also need a tap in [ConfirmActivity].
+ */
+object Phone {
+    /** Kept under the size a binder reply can carry. */
+    private const val LIMIT = 150_000
+
+    @Suppress("DEPRECATION", "PackageManagerGetSignatures")
+    private fun signature(ctx: Context, pkg: String): String? = try {
+        ctx.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNATURES).signatures?.firstOrNull()?.let {
+            MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) }
+        }
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private fun installed(ctx: Context) = KYANITE.mapNotNull { p -> signature(ctx, p)?.let { "$p $it" } }
+
+    fun enable(ctx: Context, on: Boolean): Boolean {
+        val trusted = if (on) installed(ctx) else emptyList()
+        Prefs(ctx).trusted = trusted
+        return !on || trusted.isNotEmpty()
+    }
+
+    fun enabled(ctx: Context) = Prefs(ctx).trusted.isNotEmpty()
+
+    fun trusts(ctx: Context, pkg: String) = signature(ctx, pkg)?.let { "$pkg $it" in Prefs(ctx).trusted } == true
+
+    fun granted(ctx: Context, permission: String) = ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    fun canWrite(ctx: Context) = Settings.System.canWrite(ctx)
+
+    fun canListen(ctx: Context): Boolean {
+        val me = ComponentName(ctx, Notifications::class.java)
+        return Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
+            ?.split(':')?.any { ComponentName.unflattenFromString(it) == me } == true
+    }
+
+    /** Text written by others must not reach a terminal with control characters in it. */
+    private fun clean(s: CharSequence?) = (s ?: "").map { if (it.isISOControl()) ' ' else it }.joinToString("")
+
+    fun status(ctx: Context): String {
+        fun yes(b: Boolean) = if (b) "yes" else "no"
+        return "contacts       ${yes(granted(ctx, Manifest.permission.READ_CONTACTS))}\n" +
+            "read SMS       ${yes(granted(ctx, Manifest.permission.READ_SMS))}\n" +
+            "send SMS       ${yes(granted(ctx, Manifest.permission.SEND_SMS))}\n" +
+            "calls          ${yes(granted(ctx, Manifest.permission.CALL_PHONE))}\n" +
+            "brightness     ${yes(canWrite(ctx))}\n" +
+            "notifications  ${yes(canListen(ctx))}"
+    }
+
+    private fun need(ctx: Context, permission: String) {
+        check(granted(ctx, permission)) { ctx.getString(R.string.no_permission) }
+    }
+
+    fun contacts(ctx: Context, filter: String): String {
+        need(ctx, Manifest.permission.READ_CONTACTS)
+        val name = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+        val number = ContactsContract.CommonDataKinds.Phone.NUMBER
+        val found = LinkedHashSet<String>()
+        var size = 0
+        ctx.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(name, number), null, null, "$name COLLATE NOCASE")?.use {
+            while (size < LIMIT && it.moveToNext()) {
+                val n = clean(it.getString(0))
+                val num = clean(it.getString(1))
+                if (n.contains(filter, true) || num.replace(" ", "").contains(filter)) {
+                    val line = "%-28s %s".format(n, num)
+                    if (found.add(line)) size += line.length
+                }
+            }
+        }
+        return found.joinToString("\n")
+    }
+
+    fun sms(ctx: Context, max: Int): String {
+        need(ctx, Manifest.permission.READ_SMS)
+        val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val found = ArrayList<String>()
+        var size = 0
+        ctx.contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "date", "body"), null, null, "date DESC")?.use {
+            while (found.size < max.coerceIn(1, 200) && size < LIMIT && it.moveToNext()) {
+                val line = "${date.format(Date(it.getLong(1)))}  ${clean(it.getString(0))}\n  ${clean(it.getString(2))}"
+                found.add(line)
+                size += line.length
+            }
+        }
+        return found.asReversed().joinToString("\n")
+    }
+
+    fun notifications(ctx: Context): String {
+        val list = Notifications.current() ?: error(ctx.getString(R.string.no_permission))
+        val pm = ctx.packageManager
+        return list.joinToString("\n") {
+            val extras = it.notification.extras
+            // apps we cannot see (no launcher icon) show their package name
+            val who = try { pm.getApplicationLabel(pm.getApplicationInfo(it.packageName, 0)).toString() } catch (e: PackageManager.NameNotFoundException) { it.packageName }
+            "${clean(who)}: ${clean(extras.getCharSequence("android.title"))}\n  ${clean(extras.getCharSequence("android.text"))}"
+        }.take(LIMIT)
+    }
+
+    fun brightness(ctx: Context, value: String?): String {
+        val r = ctx.contentResolver
+        val mode = Settings.System.SCREEN_BRIGHTNESS_MODE
+        if (value == null) {
+            if (Settings.System.getInt(r, mode, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) return "auto"
+            return "${Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 0) * 100 / 255}%"
+        }
+        check(canWrite(ctx)) { ctx.getString(R.string.no_permission) }
+        if (value == "auto") {
+            Settings.System.putInt(r, mode, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
+        } else {
+            val n = value.removeSuffix("%").toIntOrNull()
+            require(n != null && n in 0..100) { "0-100 | auto" }
+            Settings.System.putInt(r, mode, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS, maxOf(1, n * 255 / 100))
+        }
+        return ""
+    }
+
+    /** No '*' or '#': those are operator codes (call forwarding, etc.), not numbers. */
+    fun number(s: String?): String? {
+        val n = (s ?: "").filter { it !in " -()" }
+        return n.takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() || c == '+' } }
+    }
+}
+
+/** Only for `phone notifications`. Android binds it only with "notification access"; nothing is stored. */
+class Notifications : NotificationListenerService() {
+    override fun onListenerConnected() { instance = this }
+    override fun onListenerDisconnected() { instance = null }
+
+    companion object {
+        @Volatile private var instance: Notifications? = null
+
+        fun current(): List<StatusBarNotification>? = try { instance?.activeNotifications?.toList() } catch (e: SecurityException) { null }
+    }
+}

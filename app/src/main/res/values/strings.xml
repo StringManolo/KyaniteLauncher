@@ -25,10 +25,25 @@
   <string name="need_lock">Set a screen lock in Android first.</string>
   <string name="cant_open">Could not open the app.</string>
   <string name="none_hidden">No hidden apps.</string>
-  <string name="open_term">Open terminal</string>
-  <string name="all_apps">All apps</string>
   <string name="no_kyanite">KyaniteAndroid is not installed.</string>
   <string name="menu">Launcher settings</string>
   <string name="toggle">Show all apps</string>
   <string name="fav_full">Favourites are full.</string>
+  <string name="open">Open</string>
+  <string name="phone">Phone commands</string>
+  <string name="phone_allow">Allow Kyanite\'s phone command</string>
+  <string name="perm_contacts">Contacts</string>
+  <string name="perm_read_sms">Read SMS</string>
+  <string name="perm_send_sms">Send SMS</string>
+  <string name="perm_calls">Calls</string>
+  <string name="perm_brightness">Screen brightness</string>
+  <string name="perm_notifications">Read notifications</string>
+  <string name="perm_refused">Permission denied. You can grant it in App info.</string>
+  <string name="phone_off">Allow the phone command in KyaniteLauncher first (Settings, Phone commands).</string>
+  <string name="no_permission">KyaniteLauncher does not have that permission.</string>
+  <string name="bad_request">Invalid number, or message empty or over 480 characters.</string>
+  <string name="confirm_sms">Send SMS to %1$s?</string>
+  <string name="confirm_call">Call %1$s?</string>
+  <string name="send">Send</string>
+  <string name="call">Call</string>
 </resources>
