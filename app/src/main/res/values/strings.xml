@@ -17,8 +17,6 @@
   <string name="unhide">Show again</string>
   <string name="lock">Lock</string>
   <string name="unlock">Remove lock</string>
-  <string name="move">Move</string>
-  <string name="move_hint">Tap the app to swap with</string>
   <string name="info">App info</string>
   <string name="locked">Locked</string>
   <string name="auth">Confirm it is you</string>
@@ -79,4 +77,8 @@
   <string name="perm_location">Location (to search Wi-Fi networks)</string>
   <string name="perm_usage">Usage access (recent apps)</string>
   <string name="no_networks">No networks. Check that Wi-Fi and location are on.</string>
+  <string name="folder">Folder</string>
+  <string name="folder_name">Folder name</string>
+  <string name="take_out">Remove from folder</string>
+  <string name="uninstall">Uninstall</string>
 </resources>

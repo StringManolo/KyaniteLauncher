@@ -57,8 +57,8 @@
 - ⬜ In general: replace as much of the phone UI as possible with terminal commands (apps keep their own interfaces).
 
 ## Visuals
-- ⬜ Redesign the grid and the search bar (especially the grid): prototypes and comparisons first.
-- ⬜ Add the remaining themes and keep them in sync with the KyaniteAndroid desktop themes (maybe move that selector to Appearance, so everything is changed in one place).
+✅ Remake grid and search bar: 1:1 with the Huawei paged home and KISS, only the colours change with the theme (not yet compared on a phone).
+- ✅ Add the remaining themes (24) and keep them in sync: the desktop theme selector is now in KyaniteAndroid > Appearance and also themes the launcher.
 
 ## Meta
 - ✅ Workflow that publishes a release on every `v*` tag.

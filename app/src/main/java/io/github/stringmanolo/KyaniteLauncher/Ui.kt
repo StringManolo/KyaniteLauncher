@@ -42,17 +42,6 @@ fun Context.icon(app: App, size: Int) = ImageView(this).apply {
     layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
 }
 
-/** Icon with its name under it, as used by the grid. */
-fun Context.tile(app: App) = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL
-    setGravity(Gravity.CENTER)
-    addView(icon(app, 54))
-    addView(label(app.label, 12f).apply {
-        setGravity(Gravity.CENTER)
-        setPadding(dp(2), dp(6), dp(2), 0)
-    }, LinearLayout.LayoutParams(MATCH, WRAP))
-}
-
 /** Root view: reports vertical swipes without stealing taps or horizontal paging. */
 class SwipeLayout(context: Context) : FrameLayout(context) {
     var onSwipeUp: (() -> Unit)? = null
@@ -84,17 +73,35 @@ class SwipeLayout(context: Context) : FrameLayout(context) {
 }
 
 /** Horizontal pages that snap; no support libraries needed. */
-class Pager(context: Context, private val pages: List<View>, start: Int, private val onPage: (Int) -> Unit) :
+class Pager(context: Context, pages: List<View>, start: Int, private val onPage: (Int) -> Unit) :
     HorizontalScrollView(context) {
     private val row = LinearLayout(context)
+    private val pages = pages.toMutableList()
     var page = start.coerceIn(0, maxOf(0, pages.size - 1))
         private set
     private var downX = 0f
+    var onScroll: ((Int) -> Unit)? = null
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        onScroll?.invoke(l)
+    }
+
+    fun addPage(view: View) {
+        pages.add(view)
+        row.addView(view)
+    }
+
+    fun goTo(index: Int) {
+        page = index.coerceIn(0, pages.size - 1)
+        post { smoothScrollTo(page * width, 0) }
+        onPage(page)
+    }
 
     init {
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
-        pages.forEach { row.addView(it) }
+        this.pages.forEach { row.addView(it) }
         addView(row, LayoutParams(WRAP, MATCH))
     }
 

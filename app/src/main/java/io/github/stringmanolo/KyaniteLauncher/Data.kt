@@ -4,6 +4,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Color
+import android.os.Build
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.Path
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Process
 import java.text.Normalizer
@@ -16,14 +22,29 @@ class Theme(val id: String, val label: String, val wall: Int, bar: String, accen
 
 val THEMES = listOf(
     Theme("kyanite", "Kyanite", R.drawable.wall_kyanite, "#F214284A", "#62B0FF"),
-    Theme("dojo", "Dojo", R.drawable.wall_dojo, "#F22B2A27", "#E9E5DC"),
+    Theme("dojo", "道場 (Dojo)", R.drawable.wall_dojo, "#F22B2A27", "#E9E5DC"),
     Theme("panel", "Panel", R.drawable.wall_panel, "#F237362F", "#62B0FF"),
     Theme("samurai", "Samurái", R.drawable.wall_samurai, "#F20B0B0B", "#4D94FF"),
     Theme("washi", "Washi", R.drawable.wall_washi, "#F21D2330", "#D2CBBA"),
     Theme("sargadelos", "Sargadelos", R.drawable.wall_sargadelos, "#F20B2A6F", "#D5DDEA"),
     Theme("cies", "Illas Cíes", R.drawable.wall_cies, "#F20B5258", "#D6E6E2"),
     Theme("bandeira", "Bandeira", R.drawable.wall_bandeira, "#F210334D", "#4FB3E8"),
-    Theme("meigas", "Meigas", R.drawable.wall_meigas, "#F22A2038", "#6FB8FF")
+    Theme("meigas", "Meigas", R.drawable.wall_meigas, "#F22A2038", "#6FB8FF"),
+    Theme("securitydojo", "Security Dojo", R.drawable.wall_securitydojo, "#F23A3935", "#E8842A", "#E6E4DF"),
+    Theme("lagoa", "Lagoa", R.drawable.wall_lagoa, "#F2245EDB", "#0A5BE0", "#FFFFFF"),
+    Theme("cristal", "Cristal", R.drawable.wall_cristal, "#F21D3550", "#35D69A", "#FFFFFF"),
+    Theme("fluido", "Fluido", R.drawable.wall_fluido, "#F2F3F3F3", "#3D4FC0", "#1A1A1A"),
+    Theme("mareira", "Mareira", R.drawable.wall_mareira, "#F2EEEAF4", "#F58A6B", "#1D1D1F"),
+    Theme("pergameo", "Pergameo", R.drawable.wall_pergameo, "#F2DDDDDD", "#4A5F86", "#000000"),
+    Theme("toxo", "Toxo", R.drawable.wall_toxo, "#F21D1D1D", "#F2B81E", "#FFFFFF"),
+    Theme("brote", "Brote", R.drawable.wall_brote, "#F2F4F8EC", "#5F7A32", "#1F2A1A"),
+    Theme("nacre", "Nacre", R.drawable.wall_nacre, "#F22C2C44", "#7FE0D6", "#FFFFFF"),
+    Theme("faro", "Faro", R.drawable.wall_faro, "#F20D1728", "#F5C46A", "#EAF0FA"),
+    Theme("ardora", "Ardora", R.drawable.wall_ardora, "#F206121D", "#35E0DC", "#E4FBF8"),
+    Theme("beirado", "Beirado", R.drawable.wall_beirado, "#F215161B", "#F0A24E", "#F4EFE8"),
+    Theme("constela", "Constela", R.drawable.wall_constela, "#F208141C", "#6CF2A8", "#E6FFF2"),
+    Theme("caballeros", "Caballeros", R.drawable.wall_caballeros, "#F23A3935", "#E86820", "#E6E4DF"),
+    Theme("mago", "Mago", R.drawable.wall_mago, "#F2141116", "#C99A3C", "#F3E8C8")
 )
 
 enum class Mode(val id: String, val label: Int) {
@@ -31,7 +52,7 @@ enum class Mode(val id: String, val label: Int) {
 }
 
 /** [key] is the flattened component name, stable across restarts. */
-class App(val key: String, val label: String, val pkg: String, val icon: Drawable) {
+class App(val key: String, val label: String, val pkg: String, val icon: Drawable, val color: Int = Color.GRAY) {
     val search = plain(label)
 }
 
@@ -42,10 +63,48 @@ fun loadApps(ctx: Context): List<App> {
     val launcher = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
     val density = ctx.resources.displayMetrics.densityDpi
     val names = Prefs(ctx).names
+    val size = ctx.resources.displayMetrics.widthPixels * 105 / 720
     return launcher.getActivityList(null, Process.myUserHandle())
         .filter { it.applicationInfo.packageName != ctx.packageName }
-        .map { App(it.componentName.flattenToString(), names[it.componentName.flattenToString()] ?: it.label.toString(), it.applicationInfo.packageName, it.getIcon(density)) }
+        .map {
+            val key = it.componentName.flattenToString()
+            val icon = shaped(ctx, it.getIcon(density), size)
+            App(key, names[key] ?: it.label.toString(), it.applicationInfo.packageName, icon, colorOf(icon))
+        }
         .sortedBy { it.search }
+}
+
+/**
+ * The app's own icon. Adaptive icons (Android 8+) get the rounded square of the original launchers; old style ones are
+ * drawn as they are.
+ */
+private fun shaped(ctx: Context, icon: Drawable, size: Int): Drawable {
+    if (Build.VERSION.SDK_INT < 26 || icon !is AdaptiveIconDrawable || size <= 0) return icon
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val path = Path().apply { addRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.25f, size * 0.25f, Path.Direction.CW) }
+    canvas.clipPath(path)
+    // the layers are 1.5 times the visible part
+    for (layer in listOfNotNull(icon.background, icon.foreground)) {
+        layer.setBounds(-size / 4, -size / 4, size + size / 4, size + size / 4)
+        layer.draw(canvas)
+    }
+    return BitmapDrawable(ctx.resources, bitmap)
+}
+
+/** The colour of an icon's notification dot: its average. */
+private fun colorOf(icon: Drawable): Int {
+    val one = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+    val old = icon.copyBounds()
+    icon.setBounds(0, 0, 8, 8)
+    icon.draw(Canvas(one))
+    icon.bounds = old
+    var r = 0; var g = 0; var b = 0; var n = 0
+    for (x in 0 until 8) for (y in 0 until 8) {
+        val c = one.getPixel(x, y)
+        if (Color.alpha(c) > 128) { r += Color.red(c); g += Color.green(c); b += Color.blue(c); n++ }
+    }
+    return if (n == 0) Color.GRAY else Color.rgb(r / n, g / n, b / n)
 }
 
 class Prefs(private val ctx: Context) {
@@ -73,6 +132,16 @@ class Prefs(private val ctx: Context) {
     var favourites: List<String>
         get() = list("favourites")
         set(v) = save("favourites", v)
+    /** The paged home: one [Item] per line. */
+    var grid: List<String>
+        get() = list("grid")
+        set(v) = save("grid", v)
+    var dock: List<String>
+        get() = list("dock")
+        set(v) = save("dock", v)
+    var dockSeeded: Boolean
+        get() = p.getBoolean("dockSeeded", false)
+        set(v) = p.edit().putBoolean("dockSeeded", v).apply()
     var order: List<String>
         get() = list("order")
         set(v) = save("order", v)

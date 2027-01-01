@@ -34,14 +34,18 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Toast
+import kotlin.math.hypot
+import android.widget.AbsListView
+import android.view.ViewAnimationUtils
+import android.util.TypedValue
+import android.graphics.drawable.ColorDrawable
 import java.util.concurrent.Executors
 
 private const val AUTH = 1
 private const val PERMISSION = 2
 private const val NOTIFY = 3
 private const val SETUP = 4
-private const val BAR_FAVOURITES = 8
-private const val DOCK = 5
+private const val BAR_FAVOURITES = 11
 internal val KYANITE = listOf("io.github.stringmanolo.KyaniteAndroid", "io.github.stringmanolo.KyaniteAndroid.debug")
 
 class MainActivity : Activity() {
@@ -54,8 +58,10 @@ class MainActivity : Activity() {
     /** Bar mode: the full list is open. Grid mode: the search screen is open. */
     private var listing = false
     private var query = ""
-    private var page = 0
-    private var moving: App? = null
+    internal var page = 0
+    private var grid: GridScreen? = null
+    private var reveal = false
+    private var bottomInset = 0
     private var afterAuth: (() -> Unit)? = null
     private var list: ListView? = null
 
@@ -118,6 +124,8 @@ class MainActivity : Activity() {
         super.onResume()
         applyFullscreen()
         Recovery.update(this)
+        // notification dots
+        if (prefs.mode == Mode.GRID && apps.isNotEmpty()) render()
         if (prefs.setup > 1) setupStep()
         // something was changed from the terminal or by ConfirmActivity
         if (Prefs.changed) {
@@ -163,7 +171,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         listing = false
         query = ""
-        moving = null
+        page = 0
         hideKeyboard()
         render()
         if (!recover(intent) && prefs.mode == Mode.TERMINAL && prefs.setup == 0) openTerminal()
@@ -172,16 +180,15 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         hideKeyboard()
-        if (listing || query.isNotEmpty() || moving != null) {
+        if (grid?.closeFolder() == true) return
+        if (listing || query.isNotEmpty()) {
             listing = false
             query = ""
-            moving = null
-            hideKeyboard()
             render()
         }
     }
 
-    private fun visible(): List<App> {
+    internal fun visible(): List<App> {
         val hidden = prefs.hidden.toSet()
         return apps.filter { it.key !in hidden }
     }
@@ -197,75 +204,118 @@ class MainActivity : Activity() {
         root.onSwipeUp = null
         root.onSwipeDown = null
         list = null
-        root.addView(ImageView(this).apply {
+        grid = null
+        val wallpaper = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageResource(theme.wall)
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            setBackgroundColor(Color.argb(if (listing || query.isNotEmpty()) 170 else 45, 0, 0, 0))
         }
+        val paged = prefs.mode == Mode.GRID && !listing
+        // the paged home scrolls a wallpaper wider than the screen
+        val width = if (paged) (resources.displayMetrics.widthPixels * 1.3f).toInt() else MATCH
+        root.addView(wallpaper, FrameLayout.LayoutParams(width, MATCH))
+        val content = FrameLayout(this)
+        // under the status bar, above the navigation bar and the keyboard
+        @Suppress("DEPRECATION")
+        content.setOnApplyWindowInsetsListener { view, insets ->
+            bottomInset = insets.systemWindowInsetBottom
+            view.setPadding(0, 0, 0, bottomInset)
+            insets
+        }
+        content.setPadding(0, 0, 0, bottomInset)
         root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (prefs.mode == Mode.GRID && !listing) gridScreen(content) else barScreen(content)
+        if (paged) gridScreen(content, wallpaper) else barScreen(content)
         content.requestApplyInsets()
     }
 
     // ---- Search bar mode (also the search screen of the other modes)
 
-    private fun barScreen(content: LinearLayout) {
+    /** Sizes measured on a 576 px wide screenshot, scaled to this screen. */
+    private fun barScreen(content: FrameLayout) {
         val theme = prefs.theme
+        val u = resources.displayMetrics.widthPixels / 576f
+        fun px(v: Float) = (v * u).toInt()
+        val screen = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(screen, FrameLayout.LayoutParams(MATCH, MATCH))
         val middle = FrameLayout(this)
-        content.addView(middle, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        screen.addView(middle, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        val favourites = LinearLayout(this).apply { setGravity(Gravity.BOTTOM) }
+        val favourites = LinearLayout(this).apply { setGravity(Gravity.CENTER) }
         byKey(prefs.favourites).take(BAR_FAVOURITES).forEach { app ->
             val cell = FrameLayout(this).apply {
-                addView(icon(app, 38), FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
+                contentDescription = app.label
+                addView(ImageView(this@MainActivity).apply { setImageDrawable(app.icon) },
+                    FrameLayout.LayoutParams(px(31f), px(31f), Gravity.CENTER))
                 setOnClickListener { open(app) }
                 setOnLongClickListener { appMenu(app); true }
             }
-            favourites.addView(cell, LinearLayout.LayoutParams(0, dp(48), 1f))
+            favourites.addView(cell, LinearLayout.LayoutParams(px(49.5f), px(72f)))
         }
         val results = ListView(this).apply {
             divider = null
+            selector = ColorDrawable(Color.TRANSPARENT)
             isStackFromBottom = true
             isVerticalScrollBarEnabled = false
         }
         list = results
-        val empty = label(getString(R.string.no_apps), 16f).apply { setPadding(dp(20), 0, 0, dp(12)) }
-        middle.addView(results, FrameLayout.LayoutParams(MATCH, MATCH))
+        val empty = label(getString(R.string.no_apps), 16f).apply { setPadding(px(34f), 0, 0, px(20f)) }
+        middle.addView(results, FrameLayout.LayoutParams(MATCH, MATCH).apply { bottomMargin = px(16f) })
         middle.addView(empty, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM))
-        middle.addView(favourites, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        middle.addView(favourites, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = px(27f) })
+
+        val bar = FrameLayout(this)
+        val menu = label("⋮", 20f, theme.text).apply {
+            setGravity(Gravity.CENTER)
+            alpha = 0.7f
+            setShadowLayer(0f, 0f, 0f, 0)
+            contentDescription = getString(R.string.menu)
+            setOnClickListener { settings() }
+        }
+        val ring = View(this)
+        val circle = FrameLayout(this).apply {
+            contentDescription = getString(R.string.toggle)
+            addView(ring, FrameLayout.LayoutParams(px(36f), px(36f), Gravity.CENTER))
+            setOnClickListener {
+                if (query.isEmpty()) {
+                    listing = !listing
+                    reveal = listing
+                }
+                query = ""
+                hideKeyboard()
+                render()
+            }
+        }
+
+        /** Dark while idle, the theme's colour while the list is open. */
+        fun paintBar() {
+            val open = listing && query.isEmpty()
+            val light = luminance(theme.accent) > 0.6f
+            val stroke = if (!open) theme.accent else if (light) Color.BLACK else Color.WHITE
+            bar.background = rounded(if (open) theme.accent else theme.bar, px(31f))
+            ring.background = rounded(Color.TRANSPARENT, px(18f)).apply { setStroke(px(6f), stroke) }
+            menu.visibility = if (open) View.INVISIBLE else View.VISIBLE
+        }
 
         fun refresh() {
             val searching = listing || query.isNotEmpty()
             val found = if (searching) visible().filter { it.search.contains(plain(query)) }
                 .sortedBy { !it.search.startsWith(plain(query)) } else emptyList()
-            // Best match at the bottom, next to the thumb.
-            results.adapter = AppAdapter(found.asReversed())
+            // Best match (or A) at the bottom, next to the thumb.
+            results.adapter = AppAdapter(found.asReversed(), u)
             results.visibility = if (searching) View.VISIBLE else View.GONE
             empty.visibility = if (searching && found.isEmpty() && apps.isNotEmpty()) View.VISIBLE else View.GONE
             favourites.visibility = if (searching) View.GONE else View.VISIBLE
+            content.setBackgroundColor(Color.argb(if (searching) 40 else 0, 0, 0, 0))
+            paintBar()
         }
 
-        val bar = LinearLayout(this).apply {
-            setGravity(Gravity.CENTER_VERTICAL)
-            background = rounded(theme.bar, dp(26))
-        }
-        val menu = label("⋮", 22f, theme.text).apply {
-            setGravity(Gravity.CENTER)
-            contentDescription = getString(R.string.menu)
-            setOnClickListener { settings() }
-        }
         val input = EditText(this).apply {
             background = null
-            hint = getString(R.string.search)
-            setHintTextColor(Color.argb(150, 255, 255, 255))
+            setPadding(0, 0, 0, 0)
             setTextColor(theme.text)
             textSize = 17f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            contentDescription = getString(R.string.search)
             setText(query)
             setSelection(query.length)
             addTextChangedListener(object : TextWatcher {
@@ -273,7 +323,6 @@ class MainActivity : Activity() {
                 override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: Editable) {
                     query = s.toString()
-                    content.setBackgroundColor(Color.argb(if (listing || query.isNotEmpty()) 170 else 45, 0, 0, 0))
                     refresh()
                 }
             })
@@ -283,36 +332,46 @@ class MainActivity : Activity() {
                 true
             }
         }
-        val circle = FrameLayout(this).apply {
-            contentDescription = getString(R.string.toggle)
-            addView(View(this@MainActivity).apply {
-                background = rounded(Color.TRANSPARENT, dp(10)).apply { setStroke(dp(4), theme.accent) }
-            }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-            setOnClickListener {
-                listing = !listing
-                query = ""
-                hideKeyboard()
-                render()
-            }
-        }
-        bar.addView(menu, LinearLayout.LayoutParams(dp(48), dp(52)))
-        bar.addView(input, LinearLayout.LayoutParams(0, dp(52), 1f))
-        bar.addView(circle, LinearLayout.LayoutParams(dp(52), dp(52)))
-        content.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(6), dp(12), dp(12)) })
+        bar.addView(input, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(px(64f), 0, px(70f), 0) })
+        bar.addView(menu, FrameLayout.LayoutParams(px(70f), MATCH, Gravity.LEFT))
+        bar.addView(circle, FrameLayout.LayoutParams(px(70f), MATCH, Gravity.RIGHT))
+        screen.addView(bar, LinearLayout.LayoutParams(MATCH, px(62f)).apply { setMargins(px(17f), 0, px(17f), px(17f)) })
         refresh()
+
+        // the list grows out of the ring
+        if (reveal) {
+            reveal = false
+            results.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    v.removeOnLayoutChangeListener(this)
+                    v.post {
+                        if (v.isAttachedToWindow) ViewAnimationUtils.createCircularReveal(v, v.width - px(52f), v.height, 0f,
+                            hypot(v.width.toFloat(), v.height.toFloat())).setDuration(250).start()
+                    }
+                }
+            })
+        }
     }
 
-    private inner class AppAdapter(private val items: List<App>) : BaseAdapter() {
+    private fun luminance(c: Int) = (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f
+
+    private inner class AppAdapter(private val items: List<App>, private val u: Float) : BaseAdapter() {
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
             val app = items[position]
+            fun px(v: Float) = (v * u).toInt()
             return LinearLayout(this@MainActivity).apply {
                 setGravity(Gravity.CENTER_VERTICAL)
-                setPadding(dp(20), dp(8), dp(16), dp(8))
-                addView(icon(app, 46))
-                addView(label(app.label, 18f).apply { setPadding(dp(16), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                setPadding(px(34f), 0, px(17f), 0)
+                layoutParams = AbsListView.LayoutParams(MATCH, px(101f))
+                addView(ImageView(this@MainActivity).apply { setImageDrawable(app.icon) },
+                    LinearLayout.LayoutParams(px(72f), px(72f)))
+                addView(label(app.label, 16f, Color.rgb(225, 225, 225)).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 23f * u)
+                    setPadding(px(19f), 0, px(8f), 0)
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 if (app.key in prefs.locked) addView(label(getString(R.string.locked), 12f, prefs.theme.accent))
                 setOnClickListener { open(app) }
                 setOnLongClickListener { appMenu(app); true }
@@ -322,88 +381,11 @@ class MainActivity : Activity() {
 
     // ---- Grid mode
 
-    /** The user's order first, newly installed apps after it. */
-    private fun ordered(): List<App> {
-        val position = prefs.order.withIndex().associate { it.value to it.index }
-        return visible().sortedWith(compareBy<App> { position[it.key] ?: Int.MAX_VALUE }.thenBy { it.search })
-    }
-
-    private fun swap(a: App, b: App) {
-        val keys = ordered().map { it.key }.toMutableList()
-        val i = keys.indexOf(a.key)
-        val j = keys.indexOf(b.key)
-        if (i >= 0 && j >= 0) keys[i] = b.key.also { keys[j] = a.key }
-        prefs.order = keys
-    }
-
-    private fun gridScreen(content: LinearLayout) {
+    private fun gridScreen(content: FrameLayout, wallpaper: View) {
         root.onSwipeUp = { listing = true; render(); focusSearch() }
         root.onSwipeDown = { notifications() }
-
-        val height = resources.displayMetrics.heightPixels
-        val rows = ((height - dp(230)) / dp(100)).coerceIn(2, 6)
-        val columns = 4
-        val dots = LinearLayout(this).apply { setGravity(Gravity.CENTER) }
-
-        fun paintDots(current: Int) {
-            for (i in 0 until dots.childCount) {
-                dots.getChildAt(i).background = rounded(if (i == current) Color.WHITE else Color.argb(100, 255, 255, 255), dp(5))
-            }
-        }
-
-        val pages = ordered().chunked(rows * columns).map { group ->
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(16), dp(8), 0)
-                for (r in 0 until rows) {
-                    val line = LinearLayout(this@MainActivity)
-                    for (c in 0 until columns) {
-                        val app = group.getOrNull(r * columns + c)
-                        val cell: View = if (app == null) View(this@MainActivity) else tile(app).apply {
-                            alpha = if (app.key == moving?.key) 0.4f else 1f
-                            setOnClickListener {
-                                val from = moving
-                                if (from == null) open(app) else {
-                                    swap(from, app)
-                                    moving = null
-                                    render()
-                                }
-                            }
-                            setOnLongClickListener { appMenu(app); true }
-                        }
-                        line.addView(cell, LinearLayout.LayoutParams(0, MATCH, 1f))
-                    }
-                    addView(line, LinearLayout.LayoutParams(MATCH, 0, 1f))
-                }
-            }
-        }
-        val pager = Pager(this, pages, page) {
-            page = it
-            paintDots(it)
-        }
-        content.addView(pager, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        if (pages.size > 1) repeat(pages.size) {
-            dots.addView(View(this), LinearLayout.LayoutParams(dp(8), dp(8)).apply { setMargins(dp(5), 0, dp(5), 0) })
-        }
-        paintDots(pager.page)
-        content.addView(dots, LinearLayout.LayoutParams(MATCH, dp(28)))
-
-        val dock = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(16)) }
-        byKey(prefs.favourites).take(DOCK).forEach { app ->
-            val cell = FrameLayout(this).apply {
-                addView(icon(app, 54), FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
-                setOnClickListener { open(app) }
-                setOnLongClickListener { appMenu(app); true }
-            }
-            dock.addView(cell, LinearLayout.LayoutParams(0, dp(60), 1f))
-        }
-        val settingsButton = label("⋮", 22f).apply {
-            setGravity(Gravity.CENTER)
-            contentDescription = getString(R.string.menu)
-            setOnClickListener { settings() }
-        }
-        dock.addView(settingsButton, LinearLayout.LayoutParams(dp(32), dp(60)))
-        content.addView(dock, LinearLayout.LayoutParams(MATCH, WRAP))
+        grid = GridScreen(this, prefs, apps, wallpaper)
+        content.addView(grid, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     // ---- Terminal mode: a real terminal, KyaniteAndroid
@@ -425,7 +407,7 @@ class MainActivity : Activity() {
 
     // ---- Actions
 
-    private fun open(app: App) {
+    internal fun open(app: App) {
         fun go() {
             try {
                 launcherApps.startMainActivity(ComponentName.unflattenFromString(app.key), Process.myUserHandle(), null, null)
@@ -463,22 +445,17 @@ class MainActivity : Activity() {
         if (resultCode == RESULT_OK) then?.invoke()
     }
 
-    private fun appMenu(app: App) {
+    internal fun appMenu(app: App, inFolder: Boolean = false, takeOut: () -> Unit = {}) {
         val favourite = app.key in prefs.favourites
         val locked = app.key in prefs.locked
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
-        actions += (if (favourite) R.string.remove_fav else R.string.add_fav) to {
-            val limit = if (prefs.mode == Mode.GRID) DOCK else BAR_FAVOURITES
+        if (inFolder) actions += R.string.take_out to takeOut
+        if (prefs.mode != Mode.GRID || listing) actions += (if (favourite) R.string.remove_fav else R.string.add_fav) to {
             when {
                 favourite -> prefs.favourites = prefs.favourites - app.key
-                byKey(prefs.favourites).size >= limit -> toast(R.string.fav_full)
+                byKey(prefs.favourites).size >= BAR_FAVOURITES -> toast(R.string.fav_full)
                 else -> prefs.favourites = prefs.favourites + app.key
             }
-            render()
-        }
-        if (prefs.mode == Mode.GRID && !listing) actions += R.string.move to {
-            moving = app
-            toast(R.string.move_hint)
             render()
         }
         actions += R.string.hide to {
@@ -500,6 +477,10 @@ class MainActivity : Activity() {
         actions += R.string.info to {
             appDetails(app.pkg)
         }
+        actions += R.string.uninstall to {
+            fun ask() = startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
+            if (locked) authenticate { ask() } else ask()
+        }
         choose(app.label, actions.map { getString(it.first) }) { actions[it].second() }
     }
 
@@ -511,7 +492,7 @@ class MainActivity : Activity() {
     }
 
     @SuppressLint("InlinedApi")
-    private fun settings() {
+    internal fun settings() {
         val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) } +
             listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery),
                 getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced),
@@ -552,7 +533,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+    internal fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
 
     private fun unlockAdvanced() {
         val code = EditText(this).apply {

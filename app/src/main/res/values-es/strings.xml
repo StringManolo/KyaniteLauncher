@@ -17,8 +17,6 @@
   <string name="unhide">Volver a mostrar</string>
   <string name="lock">Bloquear</string>
   <string name="unlock">Quitar bloqueo</string>
-  <string name="move">Mover</string>
-  <string name="move_hint">Toca la app con la que cambiarla</string>
   <string name="info">Información de la app</string>
   <string name="locked">Bloqueada</string>
   <string name="auth">Confirma que eres tú</string>
@@ -79,4 +77,8 @@
   <string name="perm_location">Ubicación (para buscar redes Wi-Fi)</string>
   <string name="perm_usage">Acceso de uso (apps recientes)</string>
   <string name="no_networks">No hay redes. Comprueba que el Wi-Fi y la ubicación estén activados.</string>
+  <string name="folder">Carpeta</string>
+  <string name="folder_name">Nombre de la carpeta</string>
+  <string name="take_out">Sacar de la carpeta</string>
+  <string name="uninstall">Desinstalar</string>
 </resources>

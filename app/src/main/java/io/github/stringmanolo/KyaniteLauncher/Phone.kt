@@ -266,6 +266,9 @@ class Notifications : NotificationListenerService() {
     companion object {
         @Volatile private var instance: Notifications? = null
 
+        /** Apps with something to say (not music players and other ongoing ones). Empty without the access. */
+        fun packages(): Set<String> = current()?.filter { !it.isOngoing }?.map { it.packageName }?.toSet() ?: emptySet()
+
         fun current(): List<StatusBarNotification>? = try { instance?.activeNotifications?.toList() } catch (e: SecurityException) { null }
     }
 }
