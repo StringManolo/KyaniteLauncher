@@ -171,6 +171,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        hideKeyboard()
         if (listing || query.isNotEmpty() || moving != null) {
             listing = false
             query = ""
@@ -513,7 +514,8 @@ class MainActivity : Activity() {
     private fun settings() {
         val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) } +
             listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery),
-                getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced))
+                getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced),
+                getString(R.string.lock_screen))
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -531,6 +533,8 @@ class MainActivity : Activity() {
                 2 -> hiddenApps()
                 3 -> phoneSettings()
                 7 -> confirmSetup()
+                9 -> if ((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure) authenticate { lockSettings() }
+                    else lockSettings()
                 8 -> if (prefs.advanced) prefs.advanced = false else unlockAdvanced()
                 5 -> {
                     prefs.fullscreen = !prefs.fullscreen
@@ -568,6 +572,67 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun lockSettings() {
+        val items = listOf(mark(prefs.lockKind == "", R.string.off), mark(prefs.lockKind == "pin", R.string.pin),
+            mark(prefs.lockKind == "pattern", R.string.pattern), mark(prefs.lockShake, R.string.shake),
+            mark(prefs.lockAfterBoot, R.string.lock_after_boot), mark(prefs.lockNews, R.string.lock_news))
+        choose(getString(R.string.lock_screen), items) {
+            when (it) {
+                0 -> { prefs.lockKind = ""; prefs.lockSecret = ""; lockSettings() }
+                3 -> { prefs.lockShake = !prefs.lockShake; lockSettings() }
+                5 -> {
+                    prefs.lockNews = !prefs.lockNews
+                    if (prefs.lockNews && !Phone.canListen(this)) startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    else lockSettings()
+                }
+                4 -> {
+                    prefs.lockAfterBoot = !prefs.lockAfterBoot
+                    prefs.lastBoot = bootCount(this)
+                    lockSettings()
+                }
+                else -> {
+                    // without the service there is nothing to draw the lock screen with
+                    if (!Actions.connected()) {
+                        toast(R.string.no_accessibility)
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    } else newSecret(if (it == 1) "pin" else "pattern", null)
+                }
+            }
+        }
+    }
+
+    /** Asked twice: a typing mistake must not become the secret. */
+    private fun newSecret(kind: String, first: String?) {
+        var box: AlertDialog? = null
+        fun entered(secret: String) {
+            box?.dismiss()
+            when {
+                secret.length < 4 -> { toast(R.string.too_short); newSecret(kind, null) }
+                first == null -> newSecret(kind, secret)
+                first != secret -> { toast(R.string.no_match); newSecret(kind, null) }
+                else -> {
+                    Secret.set(prefs, secret)
+                    prefs.lockKind = kind
+                    toast(R.string.lock_ready)
+                }
+            }
+        }
+        val title = if (first != null) R.string.repeat else if (kind == "pin") R.string.pin else R.string.pattern
+        val builder = dialog().setTitle(title).setNegativeButton(android.R.string.cancel, null)
+        if (kind == "pin") {
+            val field = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                setTextColor(Color.WHITE)
+            }
+            builder.setView(field).setPositiveButton(android.R.string.ok) { _, _ -> entered(field.text.toString()) }
+        } else {
+            val holder = FrameLayout(this)
+            holder.addView(PatternView(this) { entered(it) }, FrameLayout.LayoutParams(dp(260), dp(260), Gravity.CENTER))
+            builder.setView(holder)
+        }
+        box = builder.show()
+    }
+
     // ---- Set up everything: one step each time the launcher is back in front
 
     private fun confirmSetup() {
@@ -589,7 +654,8 @@ class MainActivity : Activity() {
             val screen = when (step) {
                 1 -> {
                     var wanted = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_SMS,
-                        Manifest.permission.SEND_SMS, Manifest.permission.CALL_PHONE)
+                        Manifest.permission.SEND_SMS, Manifest.permission.CALL_PHONE,
+                        Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
                     if (Build.VERSION.SDK_INT >= 33) wanted = wanted + Manifest.permission.POST_NOTIFICATIONS
                     val missing = wanted.filter { !Phone.granted(this, it) }
                     if (missing.isNotEmpty()) return requestPermissions(missing.toTypedArray(), SETUP)
@@ -599,7 +665,9 @@ class MainActivity : Activity() {
                     else Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
                 3 -> if (Phone.canListen(this)) null else Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
                 4 -> if (Phone.canSilence(this)) null else Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                5 -> Intent(Settings.ACTION_HOME_SETTINGS)
+                5 -> if (Actions.connected()) null else Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                6 -> if (Phone.canSeeUsage(this)) null else Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                7 -> Intent(Settings.ACTION_HOME_SETTINGS)
                 else -> {
                     prefs.setup = 0
                     toast(R.string.setup_done)
@@ -625,7 +693,8 @@ class MainActivity : Activity() {
             R.string.perm_contacts to Manifest.permission.READ_CONTACTS,
             R.string.perm_read_sms to Manifest.permission.READ_SMS,
             R.string.perm_send_sms to Manifest.permission.SEND_SMS,
-            R.string.perm_calls to Manifest.permission.CALL_PHONE
+            R.string.perm_calls to Manifest.permission.CALL_PHONE,
+            R.string.perm_location to Manifest.permission.ACCESS_FINE_LOCATION
         )
         val items = mutableListOf(mark(on, R.string.phone_allow))
         if (on) {
@@ -633,6 +702,8 @@ class MainActivity : Activity() {
             items += mark(Phone.canWrite(this), R.string.perm_brightness)
             items += mark(Phone.canListen(this), R.string.perm_notifications)
             items += mark(Phone.canSilence(this), R.string.perm_dnd)
+            items += mark(Actions.connected(), R.string.perm_accessibility)
+            items += mark(Phone.canSeeUsage(this), R.string.perm_usage)
         }
         choose(getString(R.string.phone), items) { i ->
             if (i == 0) {
@@ -642,13 +713,18 @@ class MainActivity : Activity() {
                 val permission = permissions[i - 1].second
                 // a granted permission can only be taken away in Android's own screen
                 if (Phone.granted(this, permission)) appDetails(packageName)
-                else requestPermissions(arrayOf(permission), PERMISSION)
+                else requestPermissions(if (permission == Manifest.permission.ACCESS_FINE_LOCATION)
+                    arrayOf(permission, Manifest.permission.ACCESS_COARSE_LOCATION) else arrayOf(permission), PERMISSION)
             } else if (i == permissions.size + 1) {
                 startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
             } else if (i == permissions.size + 2) {
                 startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-            } else {
+            } else if (i == permissions.size + 3) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            } else if (i == permissions.size + 4) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
         }
     }

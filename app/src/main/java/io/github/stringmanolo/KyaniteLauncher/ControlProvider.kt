@@ -10,6 +10,27 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
+import java.security.SecureRandom
+
+/** Passes that only KyaniteAndroid can get, each good once, for one action, for a minute. */
+object Tickets {
+    /** Actions that use the launcher's permissions. */
+    val PHONE = listOf("sms", "call", "set", "grant")
+    private val issued = HashMap<String, Pair<String, Long>>()
+
+    @Synchronized fun issue(action: String): String {
+        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val ticket = bytes.joinToString("") { "%02x".format(it) }
+        issued[ticket] = action to SystemClock.elapsedRealtime()
+        return ticket
+    }
+
+    @Synchronized fun use(ticket: String?, action: String?): Boolean {
+        val (wanted, since) = issued.remove(ticket) ?: return false
+        return wanted == action && SystemClock.elapsedRealtime() - since < 60_000
+    }
+}
 
 /** The launcher apps of this user, as component name to label. No icons: this is for the terminal. */
 fun appLabels(ctx: Context): Map<String, String> =
@@ -38,6 +59,10 @@ class ControlProvider : ContentProvider() {
                         "phone_sms" -> Phone.sms(ctx, arg?.toIntOrNull() ?: 10)
                         "phone_notifications" -> Phone.notifications(ctx)
                         "phone_brightness" -> Phone.brightness(ctx, arg)
+                        "phone_screen" -> { Actions.press(ctx, arg ?: ""); "" }
+                        "phone_nightlight" -> Actions.nightLight(ctx, arg)
+                        "phone_recents" -> Phone.recents(ctx)
+                        "phone_wifiscan" -> Phone.wifiScan(ctx)
                         "phone_ringer" -> Phone.ringer(ctx, arg)
                         "phone_rotation", "phone_font", "phone_timeout" -> Phone.system(ctx, method.removePrefix("phone_"), arg)
                         else -> return error("unknown command")
@@ -48,6 +73,11 @@ class ControlProvider : ContentProvider() {
             } catch (e: IllegalArgumentException) {
                 error(e.message ?: "failed")
             }
+        }
+        // one-use pass for ConfirmActivity: without it any app could put a "send SMS?" dialog in front of the user
+        if (method == "ticket") {
+            if (arg in Tickets.PHONE && !Phone.trusts(ctx, callingPackage!!)) return error(ctx.getString(R.string.phone_off))
+            return out.apply { putString("out", Tickets.issue(arg ?: "")) }
         }
         when (method) {
             "status" -> {

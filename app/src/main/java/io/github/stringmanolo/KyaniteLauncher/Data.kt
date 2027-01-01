@@ -117,6 +117,36 @@ class Prefs(private val ctx: Context) {
         get() = p.getInt("setup", 0)
         set(v) = p.edit().putInt("setup", v).apply()
 
+    var nightLight: Int
+        get() = p.getInt("nightLight", 0)
+        set(v) = p.edit().putInt("nightLight", v).apply()
+
+    /** "", "pin" or "pattern". */
+    var lockKind: String
+        get() = p.getString("lockKind", "")!!
+        set(v) = p.edit().putString("lockKind", v).apply()
+
+    var lockSecret: String
+        get() = p.getString("lockSecret", "")!!
+        set(v) = p.edit().putString("lockSecret", v).apply()
+
+    var lockShake: Boolean
+        get() = p.getBoolean("lockShake", false)
+        set(v) = p.edit().putBoolean("lockShake", v).apply()
+
+    var lockAfterBoot: Boolean
+        get() = p.getBoolean("lockAfterBoot", false)
+        set(v) = p.edit().putBoolean("lockAfterBoot", v).apply()
+
+    /** Boot number the lock screen last saw; -1 = none yet. */
+    var lastBoot: Int
+        get() = p.getInt("lastBoot", -1)
+        set(v) = p.edit().putInt("lastBoot", v).apply()
+
+    var lockNews: Boolean
+        get() = p.getBoolean("lockNews", false)
+        set(v) = p.edit().putBoolean("lockNews", v).apply()
+
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)
         set(v) = p.edit().putBoolean("seeded", v).apply()

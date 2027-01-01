@@ -59,4 +59,24 @@
   <string name="advanced_code">Código de desbloqueo</string>
   <string name="advanced_wrong">Código incorrecto.</string>
   <string name="advanced_off">Primero desbloquea los ajustes avanzados en KyaniteLauncher.</string>
+  <string name="perm_accessibility">Botones del sistema y luz nocturna (accesibilidad)</string>
+  <string name="no_accessibility">Primero activa KyaniteLauncher en los ajustes de accesibilidad de Android.</string>
+  <string name="accessibility_what">Permite que la terminal bloquee la pantalla, abra el menú de apagado y los recientes, y tiña la pantalla por la noche. No puede leer lo que hay en pantalla.</string>
+  <string name="lock_screen">Pantalla de bloqueo</string>
+  <string name="off">Desactivada</string>
+  <string name="pin">PIN</string>
+  <string name="pattern">Patrón</string>
+  <string name="shake">Desbloquear también agitando el móvil</string>
+  <string name="repeat">Repítelo</string>
+  <string name="too_short">Mínimo 4 cifras o puntos.</string>
+  <string name="no_match">No coinciden.</string>
+  <string name="lock_ready">Pantalla de bloqueo activada.</string>
+  <string name="lock_wrong">Incorrecto.</string>
+  <string name="lock_wait">Demasiados intentos. Espera 30 segundos.</string>
+  <string name="emergency">Llamada de emergencia</string>
+  <string name="lock_after_boot">Mostrarla también tras reiniciar</string>
+  <string name="lock_news">Mostrar notificaciones (app y título)</string>
+  <string name="perm_location">Ubicación (para buscar redes Wi-Fi)</string>
+  <string name="perm_usage">Acceso de uso (apps recientes)</string>
+  <string name="no_networks">No hay redes. Comprueba que el Wi-Fi y la ubicación estén activados.</string>
 </resources>

@@ -19,14 +19,14 @@ import android.widget.Toast
 
 /**
  * The confirmations of the terminal: unhide, unlock or open an app after the phone's PIN; send an SMS or call after a
- * tap. Exported, so anything may start it: that is harmless because the user sees exactly what will happen and nothing
- * happens without them.
+ * tap. Exported for KyaniteAndroid; anything else lacks the [Tickets] pass and gets nothing.
  */
 class ConfirmActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return // the PIN screen is already up; its result is on the way
         val action = intent.getStringExtra("action")
+        if (!Tickets.use(intent.getStringExtra("ticket"), action)) return finish()
         if (action == "sms" || action == "call") return confirmPhone(action == "sms")
         if (action == "set") return confirmSetting()
         if (action == "grant") return grant()
@@ -95,10 +95,15 @@ class ConfirmActivity : Activity() {
             "sendsms" to Manifest.permission.SEND_SMS, "calls" to Manifest.permission.CALL_PHONE)
         val name = intent.getStringExtra("target")
         runtime[name]?.let { return requestPermissions(arrayOf(it), 2) }
+        // Android only grants the precise one when both are asked together
+        if (name == "location") return requestPermissions(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 2)
         val screen = when (name) {
             "system" -> Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
             "notifications" -> Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
             "dnd" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             else -> return fail(R.string.bad_request)
         }
         startActivity(screen)

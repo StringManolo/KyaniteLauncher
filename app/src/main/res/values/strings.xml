@@ -59,4 +59,24 @@
   <string name="advanced_code">Unlock code</string>
   <string name="advanced_wrong">Wrong code.</string>
   <string name="advanced_off">Unlock the advanced settings in KyaniteLauncher first.</string>
+  <string name="perm_accessibility">System buttons and night light (accessibility)</string>
+  <string name="no_accessibility">Turn on KyaniteLauncher in Android accessibility settings first.</string>
+  <string name="accessibility_what">Lets the terminal lock the screen, open the power menu and recents, and tint the screen at night. It cannot read what is on screen.</string>
+  <string name="lock_screen">Lock screen</string>
+  <string name="off">Off</string>
+  <string name="pin">PIN</string>
+  <string name="pattern">Pattern</string>
+  <string name="shake">Also unlock by shaking the phone</string>
+  <string name="repeat">Repeat it</string>
+  <string name="too_short">At least 4 digits or dots.</string>
+  <string name="no_match">They do not match.</string>
+  <string name="lock_ready">Lock screen on.</string>
+  <string name="lock_wrong">Wrong.</string>
+  <string name="lock_wait">Too many attempts. Wait 30 seconds.</string>
+  <string name="emergency">Emergency call</string>
+  <string name="lock_after_boot">Also show it after a reboot</string>
+  <string name="lock_news">Show notifications on it (app and title)</string>
+  <string name="perm_location">Location (to search Wi-Fi networks)</string>
+  <string name="perm_usage">Usage access (recent apps)</string>
+  <string name="no_networks">No networks. Check that Wi-Fi and location are on.</string>
 </resources>

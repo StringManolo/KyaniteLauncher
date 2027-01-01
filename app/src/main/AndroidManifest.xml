@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <!-- No INTERNET permission on purpose. This one only lets the swipe down gesture open the notification shade. -->
   <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
   <!-- "phone" command of the terminal: all off until granted in the launcher's Phone commands -->
@@ -7,12 +7,18 @@
   <uses-permission android:name="android.permission.READ_SMS" />
   <uses-permission android:name="android.permission.SEND_SMS" />
   <uses-permission android:name="android.permission.CALL_PHONE" />
-  <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+  <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
   <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
   <!-- the recovery notification -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- advanced settings: only ADB can grant it -->
-  <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+  <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+  <!-- "phone wifi scan" and "phone recents" -->
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
   <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
   <!-- Android 11+: see the apps that have a launcher icon, without asking for QUERY_ALL_PACKAGES. -->
@@ -51,6 +57,14 @@
       <intent-filter>
         <action android:name="android.service.notification.NotificationListenerService" />
       </intent-filter>
+    </service>
+    <!-- optional: system buttons and night light; it cannot read the screen -->
+    <service android:name=".Actions" android:exported="true" android:label="@string/app_name"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/actions" />
     </service>
   </application>
 </manifest>

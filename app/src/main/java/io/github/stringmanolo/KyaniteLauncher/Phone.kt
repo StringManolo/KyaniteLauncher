@@ -2,11 +2,13 @@ package io.github.stringmanolo.KyaniteLauncher
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.ContactsContract
 import android.provider.Settings
@@ -68,6 +70,9 @@ object Phone {
             "calls          ${yes(granted(ctx, Manifest.permission.CALL_PHONE))}\n" +
             "system settings ${yes(canWrite(ctx))}\n" +
             "silent mode    ${yes(canSilence(ctx))}\n" +
+            "accessibility  ${yes(Actions.connected())}\n" +
+            "usage access   ${yes(canSeeUsage(ctx))}\n" +
+            "location       ${yes(granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION))}\n" +
             "notifications  ${yes(canListen(ctx))}"
     }
 
@@ -116,6 +121,42 @@ object Phone {
             }
         }
         return ""
+    }
+
+    fun canSeeUsage(ctx: Context): Boolean {
+        val usage = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        // without the access Android answers with nothing
+        return usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 86_400_000L, now).isNotEmpty()
+    }
+
+    /** Apps used in the last day, latest first. Hidden apps stay hidden. */
+    fun recents(ctx: Context): String {
+        check(canSeeUsage(ctx)) { ctx.getString(R.string.no_permission) }
+        val usage = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        val hidden = Prefs(ctx).hidden.mapNotNull { ComponentName.unflattenFromString(it)?.packageName }.toSet()
+        val apps = appLabels(ctx).entries.associate { ComponentName.unflattenFromString(it.key)!!.packageName to it.value }
+        val date = SimpleDateFormat("HH:mm", Locale.US)
+        return usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 86_400_000L, now)
+            .filter { it.packageName in apps && it.packageName !in hidden && it.lastTimeUsed > now - 86_400_000L }
+            .sortedByDescending { it.lastTimeUsed }.distinctBy { it.packageName }.take(12)
+            .joinToString("\n") { "${date.format(Date(it.lastTimeUsed))}  %-24s %s".format(apps[it.packageName], it.packageName) }
+    }
+
+    @Suppress("DEPRECATION", "MissingPermission")
+    fun wifiScan(ctx: Context): String {
+        need(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+        val wifi = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        // Android limits how often a scan really runs; the latest results are shown either way
+        wifi.startScan()
+        val found = wifi.scanResults.filter { it.SSID.isNotEmpty() }.sortedByDescending { it.level }.distinctBy { it.SSID }
+        check(found.isNotEmpty()) { ctx.getString(R.string.no_networks) }
+        return found.joinToString("\n") {
+            val security = listOf("WPA3" to "SAE", "WPA2" to "WPA2", "WPA" to "WPA", "WEP" to "WEP")
+                .firstOrNull { s -> s.second in it.capabilities }?.first ?: "open"
+            "%-32s %4d dBm  %s".format(clean(it.SSID), it.level, security)
+        }
     }
 
     private fun need(ctx: Context, permission: String) {

@@ -27,11 +27,14 @@
 - ✅ Device info (model, versions, IP, memory, storage) and sensor values.
   - Android does not give apps the MAC address or, reliably, the phone number.
 - ✅ Shortcuts to APN, VPN, accounts, battery, notifications, default apps and developer screens.
-- ⬜ Lock the screen, power off, restart (needs device admin, accessibility or root).
+- ✅ Lock the screen and open the power menu (`phone screen`, optional accessibility service).
+- ⬜ Power off and restart without touching the menu (needs root).
+- ✅ Back, home, recents, notifications, quick settings and screenshot from the terminal.
 - ⬜ Airplane mode, mobile data, configure APNs and DNS (needs root or ADB grants).
-- ⬜ Search and join Wi-Fi networks.
+- ✅ Search Wi-Fi networks (`phone wifi scan`).
+- ⬜ Join a Wi-Fi network from the terminal.
 - ⬜ Lock screen wallpaper, ringtones and other sounds.
-- ⬜ Blue light filter.
+- ✅ Blue light filter (`phone nightlight`).
 - ⬜ App permissions, clear cache, force stop, clear app data (needs root or Shizuku).
 - ⬜ Choose the default app per file type; open a file with a given app.
 
@@ -44,20 +47,22 @@
 
 ## Replacing Android screens
 - ✅ Full screen launcher without status bar.
-- ⬜ Own lock screen (opt-in): pattern, PIN, unlock by moving the phone.
+- ✅ Own lock screen (opt-in): PIN or pattern, and unlock by shaking the phone.
+  - Deliberately fail-safe, so not a security barrier: not shown after a reboot unless you tick the option (off by default), "Emergency call" moves it aside for 30 seconds, and it steps aside for calls and alarms. Keep Android's screen lock for real protection.
+  - ✅ Show notifications on it (opt-in).
 - ⬜ Own gestures or buttons (home, back, recents), switchable from `phone`.
-- ⬜ Own recents screen.
+- ✅ Recent apps from the terminal (`phone recents`).
+- ⬜ Own graphical recents screen.
 - ⬜ Own status bar and quick settings.
 - ⬜ In general: replace as much of the phone UI as possible with terminal commands (apps keep their own interfaces).
 
 ## Visuals
-- Remake grid and search bar (specially grid) witth a bunch of prototypes and comparations
-- Add remaining themes and swap them from the KyaniteAndroid desktop themes selector too so everything is in Sync. Probably move the desktop themes selector to apparence, so everything can be swapped there. 
+- ⬜ Redesign the grid and the search bar (especially the grid): prototypes and comparisons first.
+- ⬜ Add the remaining themes and keep them in sync with the KyaniteAndroid desktop themes (maybe move that selector to Appearance, so everything is changed in one place).
 
 ## Meta
-- Add workflow to create release on tag 
+- ✅ Workflow that publishes a release on every `v*` tag.
 
-### Genreal
-- Back should hidden the keyboard when shown
-- Back should not go back to list from terminal (terminal is the default)
-
+## General
+- ✅ Back hides the keyboard when it is shown.
+- ✅ Back does not leave the terminal when it is the launcher mode (needs the KyaniteAndroid patch).
