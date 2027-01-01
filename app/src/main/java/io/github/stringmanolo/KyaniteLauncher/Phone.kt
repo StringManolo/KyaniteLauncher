@@ -1,9 +1,11 @@
 package io.github.stringmanolo.KyaniteLauncher
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
@@ -64,8 +66,56 @@ object Phone {
             "read SMS       ${yes(granted(ctx, Manifest.permission.READ_SMS))}\n" +
             "send SMS       ${yes(granted(ctx, Manifest.permission.SEND_SMS))}\n" +
             "calls          ${yes(granted(ctx, Manifest.permission.CALL_PHONE))}\n" +
-            "brightness     ${yes(canWrite(ctx))}\n" +
+            "system settings ${yes(canWrite(ctx))}\n" +
+            "silent mode    ${yes(canSilence(ctx))}\n" +
             "notifications  ${yes(canListen(ctx))}"
+    }
+
+    fun canSilence(ctx: Context) =
+        (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
+
+    fun ringer(ctx: Context, value: String?): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val modes = mapOf("normal" to AudioManager.RINGER_MODE_NORMAL, "vibrate" to AudioManager.RINGER_MODE_VIBRATE,
+            "silent" to AudioManager.RINGER_MODE_SILENT)
+        if (value == null) return modes.entries.first { it.value == am.ringerMode }.key
+        val mode = requireNotNull(modes[value]) { "normal | vibrate | silent" }
+        // entering or leaving silence is "do not disturb" for Android
+        check(canSilence(ctx) || (mode != AudioManager.RINGER_MODE_SILENT && am.ringerMode != AudioManager.RINGER_MODE_SILENT)) {
+            ctx.getString(R.string.no_permission)
+        }
+        am.ringerMode = mode
+        return ""
+    }
+
+    /** rotation, font size and screen timeout: ordinary system settings. */
+    fun system(ctx: Context, what: String, value: String?): String {
+        val r = ctx.contentResolver
+        val auto = Settings.System.ACCELEROMETER_ROTATION
+        if (value == null) return when (what) {
+            "rotation" -> if (Settings.System.getInt(r, auto, 0) == 1) "auto"
+                else if (Settings.System.getInt(r, Settings.System.USER_ROTATION, 0) % 2 == 0) "portrait" else "landscape"
+            "font" -> "${(Settings.System.getFloat(r, Settings.System.FONT_SCALE, 1f) * 100).toInt()}%"
+            else -> "${Settings.System.getInt(r, Settings.System.SCREEN_OFF_TIMEOUT, 0) / 1000} s"
+        }
+        check(canWrite(ctx)) { ctx.getString(R.string.no_permission) }
+        val n = value.removeSuffix("%").toIntOrNull()
+        when (what) {
+            "rotation" -> {
+                require(value in listOf("auto", "portrait", "landscape")) { "auto | portrait | landscape" }
+                if (value != "auto") Settings.System.putInt(r, Settings.System.USER_ROTATION, if (value == "portrait") 0 else 1)
+                Settings.System.putInt(r, auto, if (value == "auto") 1 else 0)
+            }
+            "font" -> {
+                require(n != null && n in 70..200) { "70-200" }
+                Settings.System.putFloat(r, Settings.System.FONT_SCALE, n / 100f)
+            }
+            else -> {
+                require(n != null && n in 5..1800) { "5-1800 (seconds)" }
+                Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, n * 1000)
+            }
+        }
+        return ""
     }
 
     private fun need(ctx: Context, permission: String) {

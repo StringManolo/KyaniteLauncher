@@ -13,6 +13,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +38,7 @@ import java.util.concurrent.Executors
 
 private const val AUTH = 1
 private const val PERMISSION = 2
+private const val NOTIFY = 3
 private const val BAR_FAVOURITES = 8
 private const val DOCK = 5
 internal val KYANITE = listOf("io.github.stringmanolo.KyaniteAndroid", "io.github.stringmanolo.KyaniteAndroid.debug")
@@ -71,22 +73,54 @@ class MainActivity : Activity() {
         prefs = Prefs(this)
         root = SwipeLayout(this)
         root.isFocusableInTouchMode = true
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        applyFullscreen()
         setContentView(root)
         launcherApps.registerCallback(changes, main)
         render()
         reload()
+        askNotifications()
+        if (recover(intent)) return
         // not after the system recreated us: coming back from the terminal must not bounce into it again
         if (savedInstanceState == null && prefs.mode == Mode.TERMINAL) openTerminal()
     }
 
+    /** A button of the recovery notification. */
+    private fun recover(intent: Intent): Boolean {
+        val id = intent.getStringExtra(Recovery.EXTRA_MODE) ?: return false
+        intent.removeExtra(Recovery.EXTRA_MODE)
+        prefs.mode = Mode.values().firstOrNull { it.id == id } ?: return false
+        render()
+        return true
+    }
+
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && prefs.recovery && !prefs.askedNotify &&
+            !Phone.granted(this, Manifest.permission.POST_NOTIFICATIONS)) {
+            prefs.askedNotify = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyFullscreen() {
+        var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        if (prefs.fullscreen) flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        window.decorView.systemUiVisibility = flags
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyFullscreen()
+    }
+
     override fun onResume() {
         super.onResume()
+        applyFullscreen()
+        Recovery.update(this)
         // something was changed from the terminal or by ConfirmActivity
         if (Prefs.changed) {
             Prefs.changed = false
-            render()
+            reload()
         }
     }
 
@@ -130,7 +164,7 @@ class MainActivity : Activity() {
         moving = null
         hideKeyboard()
         render()
-        if (prefs.mode == Mode.TERMINAL) openTerminal()
+        if (!recover(intent) && prefs.mode == Mode.TERMINAL) openTerminal()
     }
 
     @Suppress("DEPRECATION")
@@ -475,7 +509,8 @@ class MainActivity : Activity() {
 
     @SuppressLint("InlinedApi")
     private fun settings() {
-        val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) }
+        val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) } +
+            listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery))
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -492,15 +527,27 @@ class MainActivity : Activity() {
                 }
                 2 -> hiddenApps()
                 3 -> phoneSettings()
+                5 -> {
+                    prefs.fullscreen = !prefs.fullscreen
+                    applyFullscreen()
+                    render()
+                }
+                6 -> {
+                    prefs.recovery = !prefs.recovery
+                    prefs.askedNotify = false
+                    askNotifications()
+                    Recovery.update(this)
+                }
                 else -> startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
             }
         }
     }
 
+    private fun mark(value: Boolean, text: Int) = (if (value) "☑  " else "☐  ") + getString(text)
+
     /** The only place of the Kyanite apps that asks for these permissions. */
     private fun phoneSettings() {
         val on = Phone.enabled(this)
-        fun mark(value: Boolean, text: Int) = (if (value) "☑  " else "☐  ") + getString(text)
         val permissions = listOf(
             R.string.perm_contacts to Manifest.permission.READ_CONTACTS,
             R.string.perm_read_sms to Manifest.permission.READ_SMS,
@@ -512,6 +559,7 @@ class MainActivity : Activity() {
             items += permissions.map { mark(Phone.granted(this, it.second), it.first) }
             items += mark(Phone.canWrite(this), R.string.perm_brightness)
             items += mark(Phone.canListen(this), R.string.perm_notifications)
+            items += mark(Phone.canSilence(this), R.string.perm_dnd)
         }
         choose(getString(R.string.phone), items) { i ->
             if (i == 0) {
@@ -524,13 +572,16 @@ class MainActivity : Activity() {
                 else requestPermissions(arrayOf(permission), PERMISSION)
             } else if (i == permissions.size + 1) {
                 startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
-            } else {
+            } else if (i == permissions.size + 2) {
                 startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+            } else {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             }
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == NOTIFY) Recovery.update(this)
         if (requestCode != PERMISSION) return
         // refused twice, Android stops showing the question: its own screen is the way left
         if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) toast(R.string.perm_refused)

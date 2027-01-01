@@ -38,6 +38,8 @@ class ControlProvider : ContentProvider() {
                         "phone_sms" -> Phone.sms(ctx, arg?.toIntOrNull() ?: 10)
                         "phone_notifications" -> Phone.notifications(ctx)
                         "phone_brightness" -> Phone.brightness(ctx, arg)
+                        "phone_ringer" -> Phone.ringer(ctx, arg)
+                        "phone_rotation", "phone_font", "phone_timeout" -> Phone.system(ctx, method.removePrefix("phone_"), arg)
                         else -> return error("unknown command")
                     })
                 }
@@ -65,6 +67,17 @@ class ControlProvider : ContentProvider() {
                 if (arg == null) out.putString("out", THEMES.joinToString("\n") { (if (it.id == prefs.theme.id) "* " else "  ") + it.id })
                 else prefs.theme = THEMES.firstOrNull { it.id == arg.lowercase() }
                     ?: return error("themes: ${THEMES.joinToString(" ") { it.id }}")
+            }
+            "fullscreen" -> when (arg) {
+                null -> out.putString("out", if (prefs.fullscreen) "on" else "off")
+                "on", "off" -> prefs.fullscreen = arg == "on"
+                else -> return error("on | off")
+            }
+            "rename" -> {
+                if (arg == null || arg !in appLabels(ctx)) return error("that app is not in the launcher")
+                val name = extras?.getString("name").orEmpty().filter { !it.isISOControl() }.trim().take(40)
+                // no name: back to the real one
+                prefs.names = if (name.isEmpty()) prefs.names - arg else prefs.names + (arg to name)
             }
             "locked" -> out.putBoolean("locked", arg != null && prefs.isLocked(arg))
             "hide", "lock" -> {

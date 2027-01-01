@@ -41,13 +41,14 @@ fun plain(s: String): String =
 fun loadApps(ctx: Context): List<App> {
     val launcher = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
     val density = ctx.resources.displayMetrics.densityDpi
+    val names = Prefs(ctx).names
     return launcher.getActivityList(null, Process.myUserHandle())
         .filter { it.applicationInfo.packageName != ctx.packageName }
-        .map { App(it.componentName.flattenToString(), it.label.toString(), it.applicationInfo.packageName, it.getIcon(density)) }
+        .map { App(it.componentName.flattenToString(), names[it.componentName.flattenToString()] ?: it.label.toString(), it.applicationInfo.packageName, it.getIcon(density)) }
         .sortedBy { it.search }
 }
 
-class Prefs(ctx: Context) {
+class Prefs(private val ctx: Context) {
     companion object {
         /** Set when something outside MainActivity changed the settings, so that it redraws. */
         @Volatile var changed = false
@@ -56,7 +57,9 @@ class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
     var mode: Mode
-        get() = Mode.values().firstOrNull { it.name == p.getString("mode", null) } ?: Mode.BAR
+        // the terminal is the default, when there is one
+        get() = Mode.values().firstOrNull { it.name == p.getString("mode", null) }
+            ?: if (KYANITE.any { ctx.packageManager.getLaunchIntentForPackage(it) != null }) Mode.TERMINAL else Mode.BAR
         set(v) = p.edit().putString("mode", v.name).apply()
 
     var theme: Theme
@@ -86,6 +89,23 @@ class Prefs(ctx: Context) {
     var trusted: List<String>
         get() = list("trusted")
         set(v) = save("trusted", v)
+
+    var fullscreen: Boolean
+        get() = p.getBoolean("fullscreen", false)
+        set(v) = p.edit().putBoolean("fullscreen", v).apply()
+
+    var recovery: Boolean
+        get() = p.getBoolean("recovery", true)
+        set(v) = p.edit().putBoolean("recovery", v).apply()
+
+    var askedNotify: Boolean
+        get() = p.getBoolean("askedNotify", false)
+        set(v) = p.edit().putBoolean("askedNotify", v).apply()
+
+    /** Names the user gave to apps: component to name. */
+    var names: Map<String, String>
+        get() = list("names").associate { it.substringBefore('\t') to it.substringAfter('\t') }
+        set(v) = save("names", v.map { "${it.key}\t${it.value}" })
 
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)

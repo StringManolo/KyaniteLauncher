@@ -8,6 +8,9 @@
   <uses-permission android:name="android.permission.SEND_SMS" />
   <uses-permission android:name="android.permission.CALL_PHONE" />
   <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+  <!-- the recovery notification -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
   <!-- Android 11+: see the apps that have a launcher icon, without asking for QUERY_ALL_PACKAGES. -->

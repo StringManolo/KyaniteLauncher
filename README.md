@@ -4,6 +4,7 @@ Small, fast Android launcher with the Kyanite look. No internet permission, no t
 
 - Modes: **Search bar**, **Grid** and **Kyanite terminal**. In terminal mode Home opens [KyaniteAndroid](https://github.com/StringManolo/KyaniteAndroid); Back returns to the search bar.
 - With the `phone` command of KyaniteAndroid: `phone launcher status|mode|theme|hide|lock`; `unhide`, `unlock` and opening a locked app ask for your screen lock.
+- Terminal is the default mode when KyaniteAndroid is installed. A recovery notification (on by default) switches to Bar or Grid, or to another launcher.
 - Nine themes, independent from the keyboard and the desktop.
 - Hide and lock apps (the lock uses your screen lock and only covers opening from this launcher).
 - Gestures in grid mode: swipe up to search, swipe down for notifications.

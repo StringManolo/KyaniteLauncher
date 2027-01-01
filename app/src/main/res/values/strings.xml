@@ -36,7 +36,7 @@
   <string name="perm_read_sms">Read SMS</string>
   <string name="perm_send_sms">Send SMS</string>
   <string name="perm_calls">Calls</string>
-  <string name="perm_brightness">Screen brightness</string>
+  <string name="perm_brightness">System settings (brightness, rotation…)</string>
   <string name="perm_notifications">Read notifications</string>
   <string name="perm_refused">Permission denied. You can grant it in App info.</string>
   <string name="phone_off">Allow the phone command in KyaniteLauncher first (Settings, Phone commands).</string>
@@ -46,4 +46,8 @@
   <string name="confirm_call">Call %1$s?</string>
   <string name="send">Send</string>
   <string name="call">Call</string>
+  <string name="fullscreen">Full screen</string>
+  <string name="recovery">Recovery notification</string>
+  <string name="other_launcher">Other launcher</string>
+  <string name="perm_dnd">Silent mode (Do not disturb)</string>
 </resources>
