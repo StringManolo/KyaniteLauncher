@@ -50,4 +50,13 @@
   <string name="recovery">Notificación de recuperación</string>
   <string name="other_launcher">Otro launcher</string>
   <string name="perm_dnd">Modo silencio (No molestar)</string>
+  <string name="setup_all">Configurarlo todo</string>
+  <string name="setup_explain">Pide, uno tras otro, todos los permisos del launcher (contactos, SMS, llamadas, ajustes del sistema, notificaciones, modo silencio), permite el comando phone y propone usarlo como launcher predeterminado. Puedes rechazar cualquiera.</string>
+  <string name="setup_done">Configuración terminada.</string>
+  <string name="advanced">Ajustes avanzados (como SetEdit)</string>
+  <string name="advanced_warning_title">Ajuste peligroso</string>
+  <string name="advanced_warning">Estos ajustes pueden dañar o inutilizar tu móvil de forma permanente. Escribe el código de desbloqueo para continuar.</string>
+  <string name="advanced_code">Código de desbloqueo</string>
+  <string name="advanced_wrong">Código incorrecto.</string>
+  <string name="advanced_off">Primero desbloquea los ajustes avanzados en KyaniteLauncher.</string>
 </resources>

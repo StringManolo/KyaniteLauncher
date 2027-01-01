@@ -11,6 +11,8 @@
   <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
   <!-- the recovery notification -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- advanced settings: only ADB can grant it -->
+  <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
   <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
   <!-- Android 11+: see the apps that have a launcher icon, without asking for QUERY_ALL_PACKAGES. -->

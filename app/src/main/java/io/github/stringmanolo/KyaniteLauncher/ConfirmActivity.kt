@@ -8,10 +8,12 @@ import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
+import android.provider.Settings
 import android.telephony.SmsManager
 import android.widget.Toast
 
@@ -26,6 +28,8 @@ class ConfirmActivity : Activity() {
         if (savedInstanceState != null) return // the PIN screen is already up; its result is on the way
         val action = intent.getStringExtra("action")
         if (action == "sms" || action == "call") return confirmPhone(action == "sms")
+        if (action == "set") return confirmSetting()
+        if (action == "grant") return grant()
         val target = intent.getStringExtra("target")
         val name = target?.let { appLabels(this)[it] }
         val title = when (action) {
@@ -53,6 +57,56 @@ class ConfirmActivity : Activity() {
                 finish()
             }
         }
+    }
+
+    private fun fail(text: Int) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        finish()
+    }
+
+    private fun confirmSetting() {
+        val table = intent.getStringExtra("target")
+        val text = intent.getStringExtra("text") ?: ""
+        val key = text.substringBefore('\n')
+        val value = text.substringAfter('\n', "")
+        if (!Prefs(this).advanced) return fail(R.string.advanced_off)
+        if (table !in listOf("system", "secure", "global") || key.isEmpty() || text.length > 480 ||
+            text.any { it.isISOControl() && it != '\n' } || value.contains('\n')) return fail(R.string.bad_request)
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.advanced_warning_title)
+            .setMessage("$table / $key\n\n${Phone.get(this, table!!, key)}\n→ $value")
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                try {
+                    Phone.put(this, table, key, value)
+                } catch (e: RuntimeException) {
+                    // SecurityException: permission not granted. IllegalArgumentException: Android refuses that key.
+                    Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { finish() }
+            .show()
+    }
+
+    /** A permission asked from the terminal: Android's own popup or screen is where the user accepts it. */
+    private fun grant() {
+        if (!Phone.enabled(this)) return fail(R.string.phone_off)
+        val runtime = mapOf("contacts" to Manifest.permission.READ_CONTACTS, "sms" to Manifest.permission.READ_SMS,
+            "sendsms" to Manifest.permission.SEND_SMS, "calls" to Manifest.permission.CALL_PHONE)
+        val name = intent.getStringExtra("target")
+        runtime[name]?.let { return requestPermissions(arrayOf(it), 2) }
+        val screen = when (name) {
+            "system" -> Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+            "notifications" -> Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+            "dnd" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            else -> return fail(R.string.bad_request)
+        }
+        startActivity(screen)
+        finish()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) fail(R.string.perm_refused) else finish()
     }
 
     private fun confirmPhone(sms: Boolean) {

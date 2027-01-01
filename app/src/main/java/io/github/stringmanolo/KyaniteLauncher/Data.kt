@@ -107,6 +107,16 @@ class Prefs(private val ctx: Context) {
         get() = list("names").associate { it.substringBefore('\t') to it.substringAfter('\t') }
         set(v) = save("names", v.map { "${it.key}\t${it.value}" })
 
+    /** Writing raw Android settings, unlocked with a code in the launcher. */
+    var advanced: Boolean
+        get() = p.getBoolean("advanced", false)
+        set(v) = p.edit().putBoolean("advanced", v).apply()
+
+    /** Next step of "set up everything"; 0 = not running. */
+    var setup: Int
+        get() = p.getInt("setup", 0)
+        set(v) = p.edit().putInt("setup", v).apply()
+
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)
         set(v) = p.edit().putBoolean("seeded", v).apply()

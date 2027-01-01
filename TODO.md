@@ -8,13 +8,13 @@
 - ⬜ Robustness when KyaniteAndroid is missing or the installed system is broken.
   - ✅ Missing KyaniteAndroid: falls back to the search bar.
   - ⬜ Detect a broken system (terminal closes at once) and fall back.
-- ⬜ "Set up everything" button: ask for all permissions and make it the default launcher in one guided flow.
+- ✅ "Set up everything" button: ask for all permissions and make it the default launcher in one guided flow (will include the lock screen and gestures once they exist).
 - ⬜ Language switching (SetEdit strategy).
 
 ## The `phone` command
 - ✅ Sudo mode: every command asks for confirmation on screen (on by default, only changeable in KyaniteAndroid settings).
 - ✅ TAB completion of subcommands (`phone completion`; needs the line added to the Kyanite rootfs).
-- ⬜ Enable or disable permissions from the terminal, with a confirmation popup.
+- ✅ Ask for permissions from the terminal (`phone permission <name>`), accepted on a popup. Android only lets you revoke them in its own screen.
 - ⬜ A CLI that replaces the settings menus.
 
 ### Device control
@@ -36,11 +36,11 @@
 - ⬜ Choose the default app per file type; open a file with a given app.
 
 ### Advanced settings (like [SetEdit](https://github.com/MuntashirAkon/SetEdit))
-- ⬜ Read and write system / secure / global settings.
-- ⬜ Warning popup and unlock code (1337) before allowing writes.
+- ✅ Read and write system / secure / global settings (`phone set`). Writing secure and global needs one ADB grant: `adb shell pm grant io.github.stringmanolo.KyaniteLauncher android.permission.WRITE_SECURE_SETTINGS`. Android refuses unknown system keys.
+- ✅ Warning popup and unlock code (1337) before allowing writes; every write is confirmed on screen.
 
 ### KyaniteAndroid from the terminal
-- ⬜ Change its settings (full screen, window mode, GUI, theme) for customization and automation profiles.
+- ✅ Change its appearance from the terminal (theme, font, window mode, desktop): `phone kyanite`. One line with several settings works as a profile. Security settings are deliberately left out.
 
 ## Replacing Android screens
 - ✅ Full screen launcher without status bar.

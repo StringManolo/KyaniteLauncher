@@ -186,6 +186,30 @@ object Phone {
         return ""
     }
 
+    /**
+     * A raw Android setting, as SetEdit does. "system" needs "modify system settings"; "secure" and "global" need
+     * WRITE_SECURE_SETTINGS, which only ADB can grant. Android itself refuses some keys.
+     */
+    fun put(ctx: Context, table: String, key: String, value: String) {
+        val r = ctx.contentResolver
+        when (table) {
+            "system" -> Settings.System.putString(r, key, value)
+            "secure" -> Settings.Secure.putString(r, key, value)
+            "global" -> Settings.Global.putString(r, key, value)
+        }
+    }
+
+    fun get(ctx: Context, table: String, key: String): String? = try {
+        val r = ctx.contentResolver
+        when (table) {
+            "system" -> Settings.System.getString(r, key)
+            "secure" -> Settings.Secure.getString(r, key)
+            else -> Settings.Global.getString(r, key)
+        }
+    } catch (e: SecurityException) {
+        null
+    }
+
     /** No '*' or '#': those are operator codes (call forwarding, etc.), not numbers. */
     fun number(s: String?): String? {
         val n = (s ?: "").filter { it !in " -()" }

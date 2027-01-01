@@ -50,4 +50,13 @@
   <string name="recovery">Recovery notification</string>
   <string name="other_launcher">Other launcher</string>
   <string name="perm_dnd">Silent mode (Do not disturb)</string>
+  <string name="setup_all">Set up everything</string>
+  <string name="setup_explain">Asks, one after another, for every permission of the launcher (contacts, SMS, calls, system settings, notifications, silent mode), allows the phone command and offers to make this the default launcher. You can refuse any of them.</string>
+  <string name="setup_done">Setup finished.</string>
+  <string name="advanced">Advanced settings (like SetEdit)</string>
+  <string name="advanced_warning_title">Dangerous setting</string>
+  <string name="advanced_warning">These settings can permanently damage or brick your device. Enter the unlock code to continue.</string>
+  <string name="advanced_code">Unlock code</string>
+  <string name="advanced_wrong">Wrong code.</string>
+  <string name="advanced_off">Unlock the advanced settings in KyaniteLauncher first.</string>
 </resources>

@@ -39,6 +39,7 @@ import java.util.concurrent.Executors
 private const val AUTH = 1
 private const val PERMISSION = 2
 private const val NOTIFY = 3
+private const val SETUP = 4
 private const val BAR_FAVOURITES = 8
 private const val DOCK = 5
 internal val KYANITE = listOf("io.github.stringmanolo.KyaniteAndroid", "io.github.stringmanolo.KyaniteAndroid.debug")
@@ -81,7 +82,7 @@ class MainActivity : Activity() {
         askNotifications()
         if (recover(intent)) return
         // not after the system recreated us: coming back from the terminal must not bounce into it again
-        if (savedInstanceState == null && prefs.mode == Mode.TERMINAL) openTerminal()
+        if (savedInstanceState == null && prefs.mode == Mode.TERMINAL && prefs.setup == 0) openTerminal()
     }
 
     /** A button of the recovery notification. */
@@ -117,6 +118,7 @@ class MainActivity : Activity() {
         super.onResume()
         applyFullscreen()
         Recovery.update(this)
+        if (prefs.setup > 1) setupStep()
         // something was changed from the terminal or by ConfirmActivity
         if (Prefs.changed) {
             Prefs.changed = false
@@ -164,7 +166,7 @@ class MainActivity : Activity() {
         moving = null
         hideKeyboard()
         render()
-        if (!recover(intent) && prefs.mode == Mode.TERMINAL) openTerminal()
+        if (!recover(intent) && prefs.mode == Mode.TERMINAL && prefs.setup == 0) openTerminal()
     }
 
     @Suppress("DEPRECATION")
@@ -510,7 +512,8 @@ class MainActivity : Activity() {
     @SuppressLint("InlinedApi")
     private fun settings() {
         val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) } +
-            listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery))
+            listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery),
+                getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced))
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -527,6 +530,8 @@ class MainActivity : Activity() {
                 }
                 2 -> hiddenApps()
                 3 -> phoneSettings()
+                7 -> confirmSetup()
+                8 -> if (prefs.advanced) prefs.advanced = false else unlockAdvanced()
                 5 -> {
                     prefs.fullscreen = !prefs.fullscreen
                     applyFullscreen()
@@ -539,6 +544,74 @@ class MainActivity : Activity() {
                     Recovery.update(this)
                 }
                 else -> startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            }
+        }
+    }
+
+    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+
+    private fun unlockAdvanced() {
+        val code = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = getString(R.string.advanced_code)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        dialog().setTitle(R.string.advanced_warning_title)
+            .setMessage(R.string.advanced_warning)
+            .setView(code)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                // a speed bump against doing it by accident, not a secret
+                if (code.text.toString() == "1337") prefs.advanced = true else toast(R.string.advanced_wrong)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // ---- Set up everything: one step each time the launcher is back in front
+
+    private fun confirmSetup() {
+        dialog().setTitle(R.string.setup_all)
+            .setMessage(R.string.setup_explain)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                prefs.setup = 1
+                if (!Phone.enable(this, true)) toast(R.string.no_kyanite)
+                setupStep()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun setupStep() {
+        while (prefs.setup > 0) {
+            val step = prefs.setup
+            prefs.setup = step + 1
+            val screen = when (step) {
+                1 -> {
+                    var wanted = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_SMS,
+                        Manifest.permission.SEND_SMS, Manifest.permission.CALL_PHONE)
+                    if (Build.VERSION.SDK_INT >= 33) wanted = wanted + Manifest.permission.POST_NOTIFICATIONS
+                    val missing = wanted.filter { !Phone.granted(this, it) }
+                    if (missing.isNotEmpty()) return requestPermissions(missing.toTypedArray(), SETUP)
+                    null
+                }
+                2 -> if (Phone.canWrite(this)) null
+                    else Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                3 -> if (Phone.canListen(this)) null else Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                4 -> if (Phone.canSilence(this)) null else Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                5 -> Intent(Settings.ACTION_HOME_SETTINGS)
+                else -> {
+                    prefs.setup = 0
+                    toast(R.string.setup_done)
+                    null
+                }
+            }
+            if (screen != null) {
+                try {
+                    return startActivity(screen)
+                } catch (e: ActivityNotFoundException) {
+                    toast(R.string.cant_open)
+                }
             }
         }
     }
