@@ -56,3 +56,8 @@
 
 ## Meta
 - Add workflow to create release on tag 
+
+### Genreal
+- Back should hidden the keyboard when shown
+- Back should not go back to list from terminal (terminal is the default)
+
