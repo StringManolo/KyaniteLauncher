@@ -71,6 +71,7 @@ object Phone {
             "system settings ${yes(canWrite(ctx))}\n" +
             "silent mode    ${yes(canSilence(ctx))}\n" +
             "accessibility  ${yes(Actions.connected())}\n" +
+            (Crash.last(ctx).let { if (it.isEmpty()) "" else "last crash     $it\n" }) +
             "usage access   ${yes(canSeeUsage(ctx))}\n" +
             "location       ${yes(granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION))}\n" +
             "notifications  ${yes(canListen(ctx))}"
@@ -208,12 +209,22 @@ object Phone {
         }.take(LIMIT)
     }
 
+    private fun maxBrightness(ctx: Context): Int {
+        val system = android.content.res.Resources.getSystem()
+        val id = system.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+        var max = if (id != 0) system.getInteger(id) else 255
+        // a phone that declares less than it is using right now has a wider scale
+        val now = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 0)
+        if (now > max) max = listOf(1023, 2047, 4095).firstOrNull { it >= now } ?: now
+        return max
+    }
+
     fun brightness(ctx: Context, value: String?): String {
         val r = ctx.contentResolver
         val mode = Settings.System.SCREEN_BRIGHTNESS_MODE
         if (value == null) {
             if (Settings.System.getInt(r, mode, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) return "auto"
-            return "${Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 0) * 100 / 255}%"
+            return "${minOf(100, Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 0) * 100 / maxBrightness(ctx))}%"
         }
         check(canWrite(ctx)) { ctx.getString(R.string.no_permission) }
         if (value == "auto") {
@@ -222,7 +233,7 @@ object Phone {
             val n = value.removeSuffix("%").toIntOrNull()
             require(n != null && n in 0..100) { "0-100 | auto" }
             Settings.System.putInt(r, mode, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-            Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS, maxOf(1, n * 255 / 100))
+            Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS, maxOf(1, n * maxBrightness(ctx) / 100))
         }
         return ""
     }

@@ -9,6 +9,8 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.Path
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Process
@@ -68,7 +70,9 @@ fun loadApps(ctx: Context): List<App> {
         .filter { it.applicationInfo.packageName != ctx.packageName }
         .map {
             val key = it.componentName.flattenToString()
-            val icon = shaped(ctx, it.getIcon(density), size)
+            // the package manager's icon is the one with the phone's theme (EMUI, MIUI)
+            val themed = try { ctx.packageManager.getActivityIcon(it.componentName) } catch (e: PackageManager.NameNotFoundException) { it.getIcon(density) }
+            val icon = trimmed(ctx, shaped(ctx, themed, size), size)
             App(key, names[key] ?: it.label.toString(), it.applicationInfo.packageName, icon, colorOf(icon))
         }
         .sortedBy { it.search }
@@ -90,6 +94,35 @@ private fun shaped(ctx: Context, icon: Drawable, size: Int): Drawable {
         layer.draw(canvas)
     }
     return BitmapDrawable(ctx.resources, bitmap)
+}
+
+/** Fills the icon's square: themed icons often come with an empty margin, which made them smaller than the original. */
+private fun trimmed(ctx: Context, icon: Drawable, size: Int): Drawable {
+    if (size <= 0) return icon
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    icon.setBounds(0, 0, size, size)
+    icon.draw(Canvas(bitmap))
+    val pixels = IntArray(size * size).also { bitmap.getPixels(it, 0, size, 0, 0, size, size) }
+    var left = size; var top = size; var right = -1; var bottom = -1
+    for (i in pixels.indices) if (Color.alpha(pixels[i]) > 127) {
+        val x = i % size; val y = i / size
+        if (x < left) left = x
+        if (x > right) right = x
+        if (y < top) top = y
+        if (y > bottom) bottom = y
+    }
+    if (right < 0) return icon
+    // not more than 12 %: an icon that is small on purpose stays so
+    val scale = minOf(size.toFloat() / maxOf(right - left + 1, bottom - top + 1), 1.12f)
+    if (scale < 1.02f) return BitmapDrawable(ctx.resources, bitmap)
+    val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    Canvas(out).apply {
+        translate(size / 2f, size / 2f)
+        scale(scale, scale)
+        translate(-(left + right + 1) / 2f, -(top + bottom + 1) / 2f)
+        drawBitmap(bitmap, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+    return BitmapDrawable(ctx.resources, out)
 }
 
 /** The colour of an icon's notification dot: its average. */
@@ -142,6 +175,10 @@ class Prefs(private val ctx: Context) {
     var dockSeeded: Boolean
         get() = p.getBoolean("dockSeeded", false)
         set(v) = p.edit().putBoolean("dockSeeded", v).apply()
+    /** "Use theme dock": the bars of the desktop theme instead of search, grid or terminal. */
+    var themeDock: Boolean
+        get() = p.getBoolean("themeDock", false)
+        set(v) = p.edit().putBoolean("themeDock", v).apply()
     var order: List<String>
         get() = list("order")
         set(v) = save("order", v)
@@ -160,7 +197,7 @@ class Prefs(private val ctx: Context) {
         set(v) = save("trusted", v)
 
     var fullscreen: Boolean
-        get() = p.getBoolean("fullscreen", false)
+        get() = p.getBoolean("fullscreen", true)
         set(v) = p.edit().putBoolean("fullscreen", v).apply()
 
     var recovery: Boolean

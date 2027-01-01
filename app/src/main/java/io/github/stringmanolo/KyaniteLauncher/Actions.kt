@@ -20,6 +20,7 @@ class Actions : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        Crash.record(this)
         cover?.stop()
         cover = LockCover(this).apply { start() }
         nightLight(Prefs(this).nightLight)
@@ -60,9 +61,16 @@ class Actions : AccessibilityService() {
 
         fun connected() = instance != null
 
+        /** "Not turned on" and "on, but Android does not run it" need different answers. */
+        fun missing(ctx: android.content.Context): String {
+            val on = android.provider.Settings.Secure.getString(ctx.contentResolver,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            return ctx.getString(if (on.contains(ctx.packageName + "/")) R.string.accessibility_stuck else R.string.no_accessibility)
+        }
+
         fun press(ctx: android.content.Context, name: String) {
             val action = requireNotNull(BUTTONS[name]) { BUTTONS.keys.joinToString(" | ") }
-            val service = checkNotNull(instance) { ctx.getString(R.string.no_accessibility) }
+            val service = checkNotNull(instance) { missing(ctx) }
             check(action < 8 || Build.VERSION.SDK_INT >= 28) { "Android 9+" }
             check(service.performGlobalAction(action)) { ctx.getString(R.string.cant_open) }
         }
@@ -73,7 +81,7 @@ class Actions : AccessibilityService() {
             // never opaque enough to hide the screen
             val percent = if (value == "off") 0 else value.removeSuffix("%").toIntOrNull()
             require(percent != null && percent in 0..60) { "off | 0-60" }
-            val service = checkNotNull(instance) { ctx.getString(R.string.no_accessibility) }
+            val service = checkNotNull(instance) { missing(ctx) }
             prefs.nightLight = percent
             Handler(Looper.getMainLooper()).post { service.nightLight(percent) }
             return ""

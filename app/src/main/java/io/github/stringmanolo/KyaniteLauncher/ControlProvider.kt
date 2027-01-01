@@ -89,7 +89,8 @@ class ControlProvider : ContentProvider() {
                     "favourites  ${list(prefs.favourites)}\nlocked      ${list(prefs.locked)}")
             }
             "mode" -> {
-                if (arg == null) out.putString("out", prefs.mode.id)
+                // with the theme dock the terminal is not home, whatever the mode says
+                if (arg == null) out.putString("out", if (prefs.themeDock) "dock" else prefs.mode.id)
                 else prefs.mode = Mode.values().firstOrNull { it.id == arg }
                     ?: return error("modes: ${Mode.values().joinToString(" ") { it.id }}")
             }

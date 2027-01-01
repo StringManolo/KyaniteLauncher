@@ -34,6 +34,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Toast
+import android.view.WindowManager
+import android.graphics.Rect
 import kotlin.math.hypot
 import android.widget.AbsListView
 import android.view.ViewAnimationUtils
@@ -77,9 +79,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Crash.record(this)
         prefs = Prefs(this)
         root = SwipeLayout(this)
         root.isFocusableInTouchMode = true
+        // With the status bar hidden Android may not resize the window for the keyboard: measure what it covers.
+        root.viewTreeObserver.addOnGlobalLayoutListener { fitKeyboard() }
         applyFullscreen()
         setContentView(root)
         launcherApps.registerCallback(changes, main)
@@ -88,7 +93,7 @@ class MainActivity : Activity() {
         askNotifications()
         if (recover(intent)) return
         // not after the system recreated us: coming back from the terminal must not bounce into it again
-        if (savedInstanceState == null && prefs.mode == Mode.TERMINAL && prefs.setup == 0) openTerminal()
+        if (savedInstanceState == null && prefs.mode == Mode.TERMINAL && !prefs.themeDock && prefs.setup == 0) openTerminal()
     }
 
     /** A button of the recovery notification. */
@@ -113,6 +118,8 @@ class MainActivity : Activity() {
         var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         if (prefs.fullscreen) flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         window.decorView.systemUiVisibility = flags
+        // the notch is part of the screen too
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -125,7 +132,7 @@ class MainActivity : Activity() {
         applyFullscreen()
         Recovery.update(this)
         // notification dots
-        if (prefs.mode == Mode.GRID && apps.isNotEmpty()) render()
+        if (prefs.mode != Mode.TERMINAL && apps.isNotEmpty() && !listing && query.isEmpty()) render()
         if (prefs.setup > 1) setupStep()
         // something was changed from the terminal or by ConfirmActivity
         if (Prefs.changed) {
@@ -174,7 +181,7 @@ class MainActivity : Activity() {
         page = 0
         hideKeyboard()
         render()
-        if (!recover(intent) && prefs.mode == Mode.TERMINAL && prefs.setup == 0) openTerminal()
+        if (!recover(intent) && prefs.mode == Mode.TERMINAL && !prefs.themeDock && prefs.setup == 0) openTerminal()
     }
 
     @Suppress("DEPRECATION")
@@ -198,6 +205,19 @@ class MainActivity : Activity() {
         return keys.mapNotNull { all[it] }
     }
 
+    private var content: View? = null
+    private var keyboard = 0
+
+    private fun fitKeyboard() {
+        val frame = Rect().also { root.getWindowVisibleDisplayFrame(it) }
+        val at = IntArray(2).also { root.getLocationOnScreen(it) }
+        val hidden = at[1] + root.height - frame.bottom
+        val now = if (hidden > root.height * 0.15f) hidden else 0
+        if (now == keyboard) return
+        keyboard = now
+        content?.setPadding(0, 0, 0, maxOf(bottomInset, keyboard))
+    }
+
     private fun render() {
         val theme = prefs.theme
         root.removeAllViews()
@@ -209,7 +229,8 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageResource(theme.wall)
         }
-        val paged = prefs.mode == Mode.GRID && !listing
+        val docked = prefs.themeDock && !listing && query.isEmpty()
+        val paged = prefs.mode == Mode.GRID && !prefs.themeDock && !listing
         // the paged home scrolls a wallpaper wider than the screen
         val width = if (paged) (resources.displayMetrics.widthPixels * 1.3f).toInt() else MATCH
         root.addView(wallpaper, FrameLayout.LayoutParams(width, MATCH))
@@ -218,12 +239,13 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         content.setOnApplyWindowInsetsListener { view, insets ->
             bottomInset = insets.systemWindowInsetBottom
-            view.setPadding(0, 0, 0, bottomInset)
+            view.setPadding(0, 0, 0, maxOf(bottomInset, keyboard))
             insets
         }
-        content.setPadding(0, 0, 0, bottomInset)
+        content.setPadding(0, 0, 0, maxOf(bottomInset, keyboard))
+        this.content = content
         root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (paged) gridScreen(content, wallpaper) else barScreen(content)
+        if (docked) dockScreen(content) else if (paged) gridScreen(content, wallpaper) else barScreen(content)
         content.requestApplyInsets()
     }
 
@@ -240,11 +262,14 @@ class MainActivity : Activity() {
         screen.addView(middle, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         val favourites = LinearLayout(this).apply { setGravity(Gravity.CENTER) }
+        val news = Notifications.packages()
         byKey(prefs.favourites).take(BAR_FAVOURITES).forEach { app ->
             val cell = FrameLayout(this).apply {
                 contentDescription = app.label
                 addView(ImageView(this@MainActivity).apply { setImageDrawable(app.icon) },
                     FrameLayout.LayoutParams(px(31f), px(31f), Gravity.CENTER))
+                if (app.pkg in news) addView(View(this@MainActivity).apply { background = rounded(app.color, px(6f)) },
+                    FrameLayout.LayoutParams(px(11f), px(11f), Gravity.CENTER).apply { leftMargin = px(28f); bottomMargin = px(28f) })
                 setOnClickListener { open(app) }
                 setOnLongClickListener { appMenu(app); true }
             }
@@ -264,6 +289,7 @@ class MainActivity : Activity() {
 
         val bar = FrameLayout(this)
         val menu = label("⋮", 20f, theme.text).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f * u)
             setGravity(Gravity.CENTER)
             alpha = 0.7f
             setShadowLayer(0f, 0f, 0f, 0)
@@ -376,6 +402,34 @@ class MainActivity : Activity() {
                 setOnClickListener { open(app) }
                 setOnLongClickListener { appMenu(app); true }
             }
+        }
+    }
+
+    // ---- The bars of the desktop theme
+
+    private fun dockScreen(content: FrameLayout) {
+        root.onSwipeUp = { openList() }
+        root.onSwipeDown = { notifications() }
+        val view = DockView(this, prefs.theme, visible(), prefs.favourites)
+        if (Build.VERSION.SDK_INT >= 28) view.topInset = window.decorView.rootWindowInsets?.displayCutout?.safeInsetTop ?: 0
+        if (!prefs.fullscreen) view.topInset = resources.getIdentifier("status_bar_height", "dimen", "android")
+            .let { if (it == 0) 0 else resources.getDimensionPixelSize(it) }
+        content.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    internal fun openList() {
+        listing = true
+        reveal = false
+        render()
+    }
+
+    /** "Show desktop" and the pager of the theme's bar: Android's recent apps, if we may press that button. */
+    internal fun showRecents() {
+        if (!Actions.connected()) return openList()
+        try {
+            Actions.press(this, "recents")
+        } catch (e: IllegalStateException) {
+            toast(R.string.cant_open)
         }
     }
 
@@ -496,7 +550,7 @@ class MainActivity : Activity() {
         val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) } +
             listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery),
                 getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced),
-                getString(R.string.lock_screen))
+                getString(R.string.lock_screen), mark(prefs.themeDock, R.string.theme_dock))
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -509,6 +563,12 @@ class MainActivity : Activity() {
                 }
                 1 -> choose(getString(R.string.theme), THEMES.map { it.label }) {
                     prefs.theme = THEMES[it]
+                    render()
+                }
+                10 -> {
+                    prefs.themeDock = !prefs.themeDock
+                    listing = false
+                    query = ""
                     render()
                 }
                 2 -> hiddenApps()

@@ -66,3 +66,7 @@
 ## General
 - ✅ Back hides the keyboard when it is shown.
 - ✅ Back does not leave the terminal when it is the launcher mode (needs the KyaniteAndroid patch).
+
+✅ Full screen on by default, notch included; lock screen covers the status bar and closes the shade.
+✅ "Use theme dock": each desktop theme's dock instead of search, grid or terminal (not yet tried on a phone).
+⬜ Own recents screen and gestures (Android does not let a normal app replace them: needs root).
