@@ -49,3 +49,10 @@
 - ⬜ Own recents screen.
 - ⬜ Own status bar and quick settings.
 - ⬜ In general: replace as much of the phone UI as possible with terminal commands (apps keep their own interfaces).
+
+## Visuals
+- Remake grid and search bar (specially grid) witth a bunch of prototypes and comparations
+- Add remaining themes and swap them from the KyaniteAndroid desktop themes selector too so everything is in Sync. Probably move the desktop themes selector to apparence, so everything can be swapped there. 
+
+## Meta
+- Add workflow to create release on tag 
