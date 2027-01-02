@@ -10,6 +10,7 @@
   - ⬜ Detect a broken system (terminal closes at once) and fall back.
 - ✅ "Set up everything" button: ask for all permissions and make it the default launcher in one guided flow (will include the lock screen and gestures once they exist).
 - ⬜ Language switching (SetEdit strategy).
+- ⬜ Add app updates (for security updates and new features)
 
 ## The `phone` command
 - ✅ Sudo mode: every command asks for confirmation on screen (on by default, only changeable in KyaniteAndroid settings).
