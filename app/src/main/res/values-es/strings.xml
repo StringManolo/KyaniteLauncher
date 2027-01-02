@@ -83,4 +83,15 @@
   <string name="uninstall">Desinstalar</string>
   <string name="accessibility_stuck">La accesibilidad está activada, pero Android no está ejecutando el servicio. Desactívala y actívala; si sigue igual, reinicia el móvil.</string>
   <string name="theme_dock">Usar el dock del tema</string>
+  <string name="add_desk">Añadir al escritorio</string>
+  <string name="remove_desk">Quitar del escritorio</string>
+  <string name="added_desk">Añadido</string>
+  <string name="workspace_n">Escritorio %1$d</string>
+  <string name="workspace_full">Ese escritorio está lleno</string>
+  <string name="workspaces">Escritorios: %1$d</string>
+  <string name="export">Exportar ajustes</string>
+  <string name="import_">Importar ajustes</string>
+  <string name="exported">Ajustes guardados</string>
+  <string name="imported">Ajustes restaurados</string>
+  <string name="backup_failed">No se pudo usar ese archivo</string>
 </resources>

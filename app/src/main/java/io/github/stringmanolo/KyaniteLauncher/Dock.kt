@@ -5,6 +5,7 @@ import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -42,8 +43,18 @@ class DockView(
     private val activity: MainActivity,
     private val theme: Theme,
     apps: List<App>,
-    pins: List<String>
+    pins: List<String>,
+    private val pages: Int,
+    page: Int,
+    /** The room left for the desktop icons, in pixels: left, top, right, bottom. */
+    private val onFree: (IntArray) -> Unit,
+    private val onWorkspace: (Int) -> Unit
 ) : View(activity), Brush {
+    var page = page
+        set(v) {
+            field = v
+            invalidate()
+        }
     private val shown = apps.associateBy { it.key }
     private val pinned = pins.mapNotNull { shown[it] }
     private var recents = recentApps(activity, shown)
@@ -56,7 +67,9 @@ class DockView(
     private var areas = emptyList<Area>()
     private var fan = false
     private var u = 1f
-    var topInset = 0
+    /** Status bar height when it is shown. */
+    var statusBar = 0
+    private var free = IntArray(4)
 
     private val main = Handler(Looper.getMainLooper())
     private val minute = object : Runnable {
@@ -74,6 +87,8 @@ class DockView(
                 Touch.Menu -> activity.openList()
                 Touch.Desktop -> activity.showRecents()
                 Touch.Fan -> { fan = !fan; invalidate() }
+                Touch.NextDesk -> onWorkspace((page + 1) % pages)
+                is Touch.Workspace -> onWorkspace(touch.page)
                 is Touch.Open -> shown[touch.key]?.let { activity.open(it) }
                 null -> if (fan) { fan = false; invalidate() }
             }
@@ -94,7 +109,12 @@ class DockView(
     }?.touch
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = gestures.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // what is not part of a bar belongs to the desktop icons underneath; asked before the detector starts its
+        // long press timer
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !fan && at(event) == null) return false
+        return gestures.onTouchEvent(event)
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -107,17 +127,44 @@ class DockView(
     }
 
     override fun onDraw(c: Canvas) {
+        val next = paintOn(c)
+        // the camera and the lines of the bars are only known once painted
+        if (!next.contentEquals(free)) {
+            free = next
+            post { onFree(next) }
+        }
+    }
+
+    /** The camera at the top of the screen, if the phone tells where it is. */
+    private fun hole(): Hole? {
+        if (Build.VERSION.SDK_INT < 28) return null
+        val rects = rootWindowInsets?.displayCutout?.boundingRects ?: return null
+        val top = rects.firstOrNull { it.top <= 4 && it.width() < width * 0.7f } ?: return null
+        return Hole(top.left / u, top.right / u, top.bottom / u)
+    }
+
+    private fun topInset(): Float {
+        if (statusBar > 0) return statusBar / u
+        if (Build.VERSION.SDK_INT < 28) return 0f
+        return (rootWindowInsets?.displayCutout?.safeInsetTop ?: 0) / u
+    }
+
+    private fun paintOn(c: Canvas): IntArray {
         canvas = c
-        u = width / DESIGN_WIDTH
+        // the shorter side: on its side the phone gets longer bars, not bigger ones
+        u = minOf(width, height) / DESIGN_WIDTH
+        if (u <= 0f) return IntArray(4)
         val now = Date()
         fun f(pattern: String) = SimpleDateFormat(pattern, Locale.getDefault()).format(now)
         val active = recents.firstOrNull()?.key
         fun task(a: App) = Task(a.key, a.label, recents.any { it.key == a.key }, a.key == active)
-        val state = DockState(pinned.map(::task), recents.map(::task), f("HH:mm"), f("EEE"), f("d"), f("MMM"), fan)
+        val state = DockState(pinned.map(::task), recents.map(::task), f("HH:mm"), f("EEE"), f("d"), f("MMM"), fan, page, pages)
         c.save()
         c.scale(u, u)
-        areas = DockPainter(this, DESIGN_WIDTH, height / u, state).paint(theme.id, topInset / u, 0f)
+        val painter = DockPainter(this, width / u, height / u, state, if (statusBar > 0) null else hole())
+        areas = painter.paint(theme.id, topInset(), 0f)
         c.restore()
+        return IntArray(4) { (painter.free[it] * u).toInt() }
     }
 
     private fun fill(c: Int, a: Int = 255): Paint {

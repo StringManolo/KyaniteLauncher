@@ -70,3 +70,4 @@
 ✅ Full screen on by default, notch included; lock screen covers the status bar and closes the shade.
 ✅ "Use theme dock": each desktop theme's dock instead of search, grid or terminal (not yet tried on a phone).
 ⬜ Own recents screen and gestures (Android does not let a normal app replace them: needs root).
+- ✅ Workspaces with icons over the theme docks, export and import of the settings (not yet tried on a phone)

@@ -37,6 +37,21 @@ class Item(var page: Int, var col: Int, var row: Int, val keys: MutableList<Stri
     }
 }
 
+/** Putting apps on a workspace from outside the grid; [store] is the saved list of items. */
+object Desk {
+    private const val CELLS = COLUMNS * ROWS
+
+    /** @return false when the page is full */
+    fun add(store: List<String>, key: String, page: Int): List<String>? {
+        val items = store.mapNotNull { Item.load(it) }
+        for (item in items) if (item.keys.remove(key) && item.keys.size == 1) item.name = null
+        val left = items.filter { it.keys.isNotEmpty() }
+        val used = left.filter { it.page == page }.map { it.row * COLUMNS + it.col }.toSet()
+        val at = (0 until CELLS).firstOrNull { it !in used } ?: return null
+        return left.map { it.save() } + Item(page, at % COLUMNS, at / COLUMNS, mutableListOf(key)).save()
+    }
+}
+
 /**
  * The paged home screen: free placement on a 4×6 grid, folders, a dock of five, page dots, notification dots.
  * All sizes are measured on a 720 px wide screenshot and scaled to the screen width ([u]).
@@ -45,14 +60,24 @@ class GridScreen(
     private val activity: MainActivity,
     private val prefs: Prefs,
     apps: List<App>,
-    private val wallpaper: View
+    private val wallpaper: View,
+    /** The workspaces over a theme's bars: a fixed number, and only what the user put there. */
+    private val desk: Boolean = false,
+    private val onPage: (Int) -> Unit = {}
 ) : FrameLayout(activity) {
     private val installed = apps.associateBy { it.key }
     private val shown = activity.visible().associateBy { it.key }
     private val theme = prefs.theme
-    private val items = prefs.grid.mapNotNull { Item.load(it) }.toMutableList()
+    private val items = (if (desk) prefs.desk else prefs.grid).mapNotNull { Item.load(it) }.toMutableList()
     private val dock = prefs.dock.toMutableList()
     private var u = 1f
+    /** The scale of icons and their names; the same as [u] on the original portrait home. */
+    private var k = 1f
+    /** Cells that fill the room they are given, for workspaces and for a phone on its side. */
+    private var cells = false
+    private var columns = COLUMNS
+    private var cellW = 0f
+    private var dockRoom = 0
     private var pitch = 0f
     private var pages = 1
     private var pager: Pager? = null
@@ -75,11 +100,13 @@ class GridScreen(
     }
 
     private fun px(v: Float) = (v * u).roundToInt()
+    private fun ip(v: Float) = (v * k).roundToInt()
 
     /** Forgets uninstalled apps and gives new ones the first free cell. Hidden apps keep their place. */
     private fun reconcile() {
         items.forEach { item -> item.keys.retainAll { it in installed } }
         items.removeAll { it.keys.isEmpty() }
+        if (desk) return save()
         dock.retainAll { it in installed }
         if (!prefs.dockSeeded) {
             dock.clear()
@@ -108,6 +135,10 @@ class GridScreen(
     private fun at(page: Int, col: Int, row: Int) = items.firstOrNull { it.page == page && it.col == col && it.row == row }
 
     private fun save() {
+        if (desk) {
+            prefs.desk = items.map { it.save() }
+            return
+        }
         // pages left empty disappear
         val used = items.map { it.page }.distinct().sorted()
         items.forEach { it.page = used.indexOf(it.page) }
@@ -124,16 +155,39 @@ class GridScreen(
         if (width == 0 || height == 0) return
         removeAllViews()
         folder = null
-        u = width / 720f
-        pitch = min(px(205f).toFloat(), (height - px(503f)) / 5f)
-        pages = (items.maxOfOrNull { it.page } ?: 0) + 1
+        val screen = resources.displayMetrics
+        val sideways = screen.widthPixels > screen.heightPixels
+        cells = desk || sideways
+        u = min(screen.widthPixels, screen.heightPixels) / 720f
+        if (cells) {
+            // on its side the same 24 places read as 6 across and 4 down
+            columns = if (sideways) ROWS else COLUMNS
+            val rows = COLUMNS * ROWS / columns
+            dockRoom = if (desk) 0 else (130f * u).roundToInt()
+            cellW = width / columns.toFloat()
+            pitch = (height - dockRoom) / rows.toFloat()
+            k = minOf(u, cellW * 0.65f / 105f, pitch * 0.6f / 105f)
+        } else {
+            u = width / 720f
+            k = u
+            columns = COLUMNS
+            dockRoom = px(190f)
+            pitch = min(px(205f).toFloat(), (height - px(503f)) / 5f)
+        }
+        pages = if (desk) prefs.workspaces else (items.maxOfOrNull { it.page } ?: 0) + 1
 
         val views = (0 until pages).map { page ->
             val sheet = FrameLayout(context)
             sheet.setOnLongClickListener { activity.settings(); true }
             items.filter { it.page == page }.forEach { item ->
                 val view = itemView(item) ?: return@forEach
-                sheet.addView(view, LayoutParams(px(168f), pitch.roundToInt()).apply {
+                sheet.addView(view, if (cells) {
+                    val at = item.row * COLUMNS + item.col
+                    LayoutParams(cellW.roundToInt(), ip(160f)).apply {
+                        leftMargin = (at % columns * cellW).roundToInt()
+                        topMargin = (at / columns * pitch + (pitch - ip(160f)) / 2).roundToInt().coerceAtLeast(0)
+                    }
+                } else LayoutParams(px(168f), pitch.roundToInt()).apply {
                     leftMargin = px(24f + item.col * 168f)
                     topMargin = (px(116f) + item.row * pitch).roundToInt()
                 })
@@ -143,6 +197,7 @@ class GridScreen(
         val pager = Pager(context, views, activity.page) {
             activity.page = it
             paintDots(it)
+            onPage(it)
         }
         pager.onScroll = { x -> parallax(x) }
         this.pager = pager
@@ -151,23 +206,33 @@ class GridScreen(
 
         val dots = FrameLayout(context)
         this.dots = dots
-        addView(dots, LayoutParams(MATCH, px(24f), Gravity.BOTTOM).apply { bottomMargin = px(205f) })
+        // the bars of a theme have their own pager
+        if (!desk) addView(dots, LayoutParams(MATCH, px(24f), Gravity.BOTTOM).apply {
+            bottomMargin = if (cells) dockRoom else px(205f)
+        })
         paintDots(pager.page)
 
         // the dock takes no space of its own: it floats over the bottom of the pager
-        val keys = dock.filter { it in shown }
-        val first = (720f - (keys.size - 1) * 134f) / 2f
+        val keys = if (desk) emptyList() else dock.filter { it in shown }
+        val first = (width / u - (keys.size - 1) * 134f) / 2f
         keys.forEachIndexed { i, key ->
             val app = shown[key] ?: return@forEachIndexed
             val view = appIcon(app, Drag(null, key, true))
-            addView(view, LayoutParams(px(118f), px(118f), Gravity.BOTTOM or Gravity.LEFT).apply {
-                leftMargin = px(first + i * 134f - 59f)
-                bottomMargin = px(64f)
+            addView(view, LayoutParams(ip(118f), ip(118f), Gravity.BOTTOM or Gravity.LEFT).apply {
+                leftMargin = px(first + i * 134f) - ip(59f)
+                bottomMargin = if (cells) px(6f) else px(64f)
             })
         }
     }
 
+    fun goTo(page: Int) {
+        closeFolder()
+        pager?.goTo(page)
+        paintDots(page)
+    }
+
     private fun parallax(x: Int) {
+        if (desk) return
         val max = (pages - 1) * width
         wallpaper.translationX = if (max <= 0) -(wallpaper.width - width) / 2f
         else -(wallpaper.width - width) * (x.toFloat() / max).coerceIn(0f, 1f)
@@ -177,7 +242,7 @@ class GridScreen(
         val dots = dots ?: return
         dots.removeAllViews()
         if (pages < 2) return
-        val first = 360f - (pages - 1) * 12f
+        val first = width / u / 2f - (pages - 1) * 12f
         for (i in 0 until pages) {
             val size = if (i == current) 11f else 7f
             dots.addView(View(context).apply {
@@ -190,13 +255,21 @@ class GridScreen(
     private fun appIcon(app: App, drag: Drag): FrameLayout = FrameLayout(context).apply {
         contentDescription = app.label
         addView(ImageView(context).apply { setImageDrawable(app.icon) },
-            LayoutParams(px(105f), px(105f), Gravity.CENTER))
+            LayoutParams(ip(105f), ip(105f), Gravity.CENTER))
         if (app.pkg in news) {
-            addView(View(context).apply { background = rounded(app.color, px(13f)) },
-                LayoutParams(px(26f), px(26f), Gravity.TOP or Gravity.RIGHT))
+            addView(View(context).apply { background = rounded(app.color, ip(13f)) },
+                LayoutParams(ip(26f), ip(26f), Gravity.TOP or Gravity.RIGHT))
         }
         setOnClickListener { activity.open(app) }
-        drag.menu = { activity.appMenu(app) }
+        drag.menu = {
+            val item = drag.item
+            activity.appMenu(app, removeIcon = if (desk && item != null) ({
+                item.keys.remove(app.key)
+                if (item.keys.isEmpty()) items.remove(item)
+                save()
+                post { build() }
+            }) else null)
+        }
         setOnLongClickListener { startDrag(this, drag) }
     }
 
@@ -216,13 +289,13 @@ class GridScreen(
     }
 
     private fun caption(text: String) = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, 23f * u)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 23f * maxOf(k, u * 0.75f))
         setTextColor(Color.WHITE)
         setShadowLayer(4f * u, 0f, 2f * u, Color.argb(160, 0, 0, 0))
         includeFontPadding = false
         maxLines = 1
         setGravity(Gravity.CENTER)
-        this.text = cut(text, paint, 150f * u)
+        this.text = cut(text, paint, if (cells) maxOf(cellW - 8f, 40f) else 150f * u)
     }
 
     private fun itemView(item: Item): View? {
@@ -238,30 +311,33 @@ class GridScreen(
             icon = FrameLayout(context).apply {
                 contentDescription = name
                 val box = FrameLayout(context).apply {
-                    background = rounded(theme.accent and 0x00FFFFFF or 0x66000000, px(26f))
+                    background = rounded(theme.accent and 0x00FFFFFF or 0x66000000, ip(26f))
                     item.keys.mapNotNull { shown[it] }.take(9).forEachIndexed { i, app ->
                         addView(ImageView(context).apply { setImageDrawable(app.icon) },
-                            LayoutParams(px(23f), px(23f)).apply {
-                                leftMargin = px(12f + (i % 3) * 29f)
-                                topMargin = px(12f + (i / 3) * 29f)
+                            LayoutParams(ip(23f), ip(23f)).apply {
+                                leftMargin = ip(12f + (i % 3) * 29f)
+                                topMargin = ip(12f + (i / 3) * 29f)
                             })
                     }
                 }
-                addView(box, LayoutParams(px(105f), px(105f), Gravity.CENTER))
+                addView(box, LayoutParams(ip(105f), ip(105f), Gravity.CENTER))
                 setOnClickListener { openFolder(item) }
                 setOnLongClickListener { startDrag(this, Drag(item, null, false).also { d -> d.menu = { renameFolder(item) } }) }
             }
             title = name
         }
         // the 118 px holder is 6.5 px bigger than the icon on each side
-        cell.addView(icon, LayoutParams(px(118f), px(118f), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        cell.addView(caption(title), LayoutParams(MATCH, px(34f)).apply { topMargin = px(124f) })
+        cell.addView(icon, LayoutParams(ip(118f), ip(118f), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        cell.addView(caption(title), LayoutParams(MATCH, ip(34f) + px(6f)).apply { topMargin = ip(124f) })
         // the icon starts where the cell says, not 6.5 px lower
-        cell.translationY = -6.5f * u
+        cell.translationY = -6.5f * k
         return cell
     }
 
     private fun openFolder(item: Item) {
+        // inside a folder icons have the size of the home's
+        val small = k
+        k = u
         val overlay = FrameLayout(context).apply {
             setBackgroundColor(Color.argb(150, 0, 0, 0))
             setOnClickListener { closeFolder() }
@@ -277,7 +353,7 @@ class GridScreen(
         val grid = FrameLayout(context)
         apps.forEachIndexed { i, app ->
             val cell = FrameLayout(context)
-            val icon = appIcon(app, Drag(item, app.key, false))
+            val icon = appIcon(app, Drag(null, app.key, false))
             icon.setOnLongClickListener { activity.appMenu(app, item.keys.size > 1) { takeOut(item, app.key) }; true }
             cell.addView(icon, LayoutParams(px(118f), px(118f), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             cell.addView(caption(app.label), LayoutParams(MATCH, px(34f)).apply { topMargin = px(124f) })
@@ -295,6 +371,15 @@ class GridScreen(
             .apply { topMargin = px(360f) })
         folder = overlay
         addView(overlay, LayoutParams(MATCH, MATCH))
+        k = small
+        if (cells) {
+            // centred: there may not be room for the original's place
+            (name.layoutParams as LayoutParams).topMargin = px(10f)
+            (panel.layoutParams as LayoutParams).apply {
+                topMargin = px(90f)
+                height = min(height, maxOf(px(230f), this@GridScreen.height - px(100f)))
+            }
+        }
     }
 
     /** @return whether there was a folder to close */
@@ -361,7 +446,7 @@ class GridScreen(
         val next = pager.page + side
         if (next < 0) return
         if (next >= pages) {
-            if (items.none { it.page == pages - 1 }) return
+            if (desk || items.none { it.page == pages - 1 }) return
             pages++
             pager.addPage(FrameLayout(context))
         }
@@ -372,7 +457,7 @@ class GridScreen(
         val moving = drag.item
         val key = drag.key
         var displaced: Item? = null
-        if (y > height - px(190f)) {
+        if (!desk && y > height - dockRoom) {
             // onto the dock: apps only
             if (key != null) {
                 val without = dock.filter { it != key && it in shown }
@@ -388,8 +473,17 @@ class GridScreen(
             }
         } else {
             val page = pager?.page ?: 0
-            val col = ((x - px(24f)) / (168f * u)).toInt().coerceIn(0, COLUMNS - 1)
-            val row = ((y - px(116f)) / pitch).toInt().coerceIn(0, ROWS - 1)
+            val col: Int
+            val row: Int
+            if (cells) {
+                val at = (y / pitch).toInt().coerceIn(0, COLUMNS * ROWS / columns - 1) * columns +
+                    (x / cellW).toInt().coerceIn(0, columns - 1)
+                col = at % COLUMNS
+                row = at / COLUMNS
+            } else {
+                col = ((x - px(24f)) / (168f * u)).toInt().coerceIn(0, COLUMNS - 1)
+                row = ((y - px(116f)) / pitch).toInt().coerceIn(0, ROWS - 1)
+            }
             var target = at(page, col, row)
             // a cell that only holds hidden apps looks empty: they move elsewhere
             displaced = target?.takeIf { t -> t !== moving && t.keys.none { it in shown } }

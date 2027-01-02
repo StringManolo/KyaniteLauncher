@@ -169,6 +169,13 @@ class Prefs(private val ctx: Context) {
     var grid: List<String>
         get() = list("grid")
         set(v) = save("grid", v)
+    /** The workspaces of "Use theme dock": one [Item] per line, only what the user put there. */
+    var desk: List<String>
+        get() = list("desk")
+        set(v) = save("desk", v)
+    var workspaces: Int
+        get() = p.getInt("workspaces", 4).coerceIn(1, 9)
+        set(v) = p.edit().putInt("workspaces", v).apply()
     var dock: List<String>
         get() = list("dock")
         set(v) = save("dock", v)

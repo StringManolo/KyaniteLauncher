@@ -83,4 +83,15 @@
   <string name="uninstall">Uninstall</string>
   <string name="accessibility_stuck">Accessibility is on, but Android is not running the service. Turn it off and on again; if it stays, restart the phone.</string>
   <string name="theme_dock">Use theme dock</string>
+  <string name="add_desk">Add to workspace</string>
+  <string name="remove_desk">Remove from workspace</string>
+  <string name="added_desk">Added</string>
+  <string name="workspace_n">Workspace %1$d</string>
+  <string name="workspace_full">That workspace is full</string>
+  <string name="workspaces">Workspaces: %1$d</string>
+  <string name="export">Export settings</string>
+  <string name="import_">Import settings</string>
+  <string name="exported">Settings saved</string>
+  <string name="imported">Settings restored</string>
+  <string name="backup_failed">Could not use that file</string>
 </resources>

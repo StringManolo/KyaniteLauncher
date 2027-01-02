@@ -9,6 +9,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -47,6 +48,8 @@ private const val AUTH = 1
 private const val PERMISSION = 2
 private const val NOTIFY = 3
 private const val SETUP = 4
+private const val EXPORT = 5
+private const val IMPORT = 6
 private const val BAR_FAVOURITES = 11
 internal val KYANITE = listOf("io.github.stringmanolo.KyaniteAndroid", "io.github.stringmanolo.KyaniteAndroid.debug")
 
@@ -62,6 +65,7 @@ class MainActivity : Activity() {
     private var query = ""
     internal var page = 0
     private var grid: GridScreen? = null
+    private var docks: DockView? = null
     private var reveal = false
     private var bottomInset = 0
     private var afterAuth: (() -> Unit)? = null
@@ -132,13 +136,20 @@ class MainActivity : Activity() {
         applyFullscreen()
         Recovery.update(this)
         // notification dots
-        if (prefs.mode != Mode.TERMINAL && apps.isNotEmpty() && !listing && query.isEmpty()) render()
+        if ((prefs.mode != Mode.TERMINAL || prefs.themeDock) && apps.isNotEmpty() && !listing && query.isEmpty()) render()
         if (prefs.setup > 1) setupStep()
         // something was changed from the terminal or by ConfirmActivity
         if (Prefs.changed) {
             Prefs.changed = false
             reload()
         }
+    }
+
+    /** Turned to the side or back: every screen is measured from the display. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyFullscreen()
+        render()
     }
 
     override fun onDestroy() {
@@ -225,6 +236,7 @@ class MainActivity : Activity() {
         root.onSwipeDown = null
         list = null
         grid = null
+        docks = null
         val wallpaper = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageResource(theme.wall)
@@ -254,7 +266,7 @@ class MainActivity : Activity() {
     /** Sizes measured on a 576 px wide screenshot, scaled to this screen. */
     private fun barScreen(content: FrameLayout) {
         val theme = prefs.theme
-        val u = resources.displayMetrics.widthPixels / 576f
+        val u = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) / 576f
         fun px(v: Float) = (v * u).toInt()
         val screen = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(screen, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -410,10 +422,19 @@ class MainActivity : Activity() {
     private fun dockScreen(content: FrameLayout) {
         root.onSwipeUp = { openList() }
         root.onSwipeDown = { notifications() }
-        val view = DockView(this, prefs.theme, visible(), prefs.favourites)
-        if (Build.VERSION.SDK_INT >= 28) view.topInset = window.decorView.rootWindowInsets?.displayCutout?.safeInsetTop ?: 0
-        if (!prefs.fullscreen) view.topInset = resources.getIdentifier("status_bar_height", "dimen", "android")
+        page = page.coerceIn(0, prefs.workspaces - 1)
+        // the workspaces first, the bars over them
+        val desk = GridScreen(this, prefs, apps, View(this), desk = true) { docks?.page = it }
+        val room = FrameLayout.LayoutParams(MATCH, MATCH)
+        content.addView(desk, room)
+        grid = desk
+        val view = DockView(this, prefs.theme, visible(), prefs.favourites, prefs.workspaces, page, { free ->
+            room.setMargins(free[0], free[1], free[2], free[3])
+            desk.layoutParams = room
+        }) { desk.goTo(it) }
+        if (!prefs.fullscreen) view.statusBar = resources.getIdentifier("status_bar_height", "dimen", "android")
             .let { if (it == 0) 0 else resources.getDimensionPixelSize(it) }
+        docks = view
         content.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
@@ -493,18 +514,82 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val file = data?.data
+        if (requestCode == EXPORT || requestCode == IMPORT) {
+            if (resultCode == RESULT_OK && file != null) backup(file, requestCode == EXPORT)
+            return
+        }
         if (requestCode != AUTH) return
         val then = afterAuth
         afterAuth = null
         if (resultCode == RESULT_OK) then?.invoke()
     }
 
-    internal fun appMenu(app: App, inFolder: Boolean = false, takeOut: () -> Unit = {}) {
+    private fun backup(file: Uri, export: Boolean) {
+        try {
+            if (export) {
+                contentResolver.openOutputStream(file, "wt")!!.use { it.write(Backup.export(this).toByteArray()) }
+                toast(R.string.exported)
+            } else {
+                val text = contentResolver.openInputStream(file)!!.use { Backup.read(it) }
+                Backup.restore(this, text)
+                toast(R.string.imported)
+                applyFullscreen()
+                reload()
+            }
+        } catch (e: Exception) {
+            // not ours, damaged, or the file cannot be used
+            toast(R.string.backup_failed)
+        }
+    }
+
+    /** Both ways need the phone's lock when there is something hidden or locked: a file must not get round it. */
+    private fun pickBackup(export: Boolean) {
+        fun pick() {
+            val intent = Intent(if (export) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(if (export) "application/json" else "*/*")
+                .putExtra(Intent.EXTRA_TITLE, "kyanite-launcher.json")
+            try {
+                startActivityForResult(intent, if (export) EXPORT else IMPORT)
+            } catch (e: ActivityNotFoundException) {
+                toast(R.string.cant_open)
+            }
+        }
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (keyguard.isDeviceSecure && (prefs.hidden.isNotEmpty() || prefs.locked.isNotEmpty())) authenticate { pick() }
+        else pick()
+    }
+
+    /** Which workspace an app goes to. */
+    private fun sendToWorkspace(app: App) {
+        val docked = prefs.themeDock
+        val store = if (docked) prefs.desk else prefs.grid
+        val count = if (docked) prefs.workspaces
+            else (store.mapNotNull { Item.load(it)?.page }.maxOrNull() ?: 0) + 2
+        choose(getString(R.string.add_desk), (1..count).map { getString(R.string.workspace_n, it) }) { i ->
+            val next = Desk.add(store, app.key, i)
+            if (next == null) toast(R.string.workspace_full)
+            else {
+                if (docked) prefs.desk = next
+                else {
+                    prefs.grid = next
+                    prefs.dock = prefs.dock - app.key
+                }
+                toast(R.string.added_desk)
+                render()
+            }
+        }
+    }
+
+    internal fun appMenu(app: App, inFolder: Boolean = false, removeIcon: (() -> Unit)? = null, takeOut: () -> Unit = {}) {
         val favourite = app.key in prefs.favourites
         val locked = app.key in prefs.locked
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
         if (inFolder) actions += R.string.take_out to takeOut
-        if (prefs.mode != Mode.GRID || listing) actions += (if (favourite) R.string.remove_fav else R.string.add_fav) to {
+        if (removeIcon != null) actions += R.string.remove_desk to removeIcon
+        else if (!inFolder && (prefs.themeDock || prefs.mode == Mode.GRID)) actions += R.string.add_desk to { sendToWorkspace(app) }
+        if (prefs.themeDock || prefs.mode != Mode.GRID || listing) actions += (if (favourite) R.string.remove_fav else R.string.add_fav) to {
             when {
                 favourite -> prefs.favourites = prefs.favourites - app.key
                 byKey(prefs.favourites).size >= BAR_FAVOURITES -> toast(R.string.fav_full)
@@ -550,7 +635,8 @@ class MainActivity : Activity() {
         val items = listOf(R.string.mode, R.string.theme, R.string.hidden, R.string.phone, R.string.set_default).map { getString(it) } +
             listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery),
                 getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced),
-                getString(R.string.lock_screen), mark(prefs.themeDock, R.string.theme_dock))
+                getString(R.string.lock_screen), mark(prefs.themeDock, R.string.theme_dock),
+                getString(R.string.workspaces, prefs.workspaces), getString(R.string.export), getString(R.string.import_))
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -571,6 +657,19 @@ class MainActivity : Activity() {
                     query = ""
                     render()
                 }
+                11 -> choose(getString(R.string.workspaces, prefs.workspaces), (1..9).map { it.toString() }) { i ->
+                    // icons of workspaces that go away move to the last one that stays
+                    var desk = prefs.desk
+                    desk.mapNotNull { Item.load(it) }.filter { it.page > i }.flatMap { it.keys }.forEach { key ->
+                        desk = (i downTo 0).firstNotNullOfOrNull { Desk.add(desk, key, it) } ?: desk
+                    }
+                    prefs.desk = desk
+                    prefs.workspaces = i + 1
+                    page = 0
+                    render()
+                }
+                12 -> pickBackup(true)
+                13 -> pickBackup(false)
                 2 -> hiddenApps()
                 3 -> phoneSettings()
                 7 -> confirmSetup()
