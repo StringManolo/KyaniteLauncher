@@ -94,4 +94,20 @@
   <string name="exported">Settings saved</string>
   <string name="imported">Settings restored</string>
   <string name="backup_failed">Could not use that file</string>
+  <string name="updates_menu">Updates</string>
+  <string name="updates">Updates (version %1$s)</string>
+  <string name="update_none">No updates (never contacts GitHub)</string>
+  <string name="update_manual">Manual (releases page in the browser)</string>
+  <string name="update_auto">Automatic (check, download, offer to install)</string>
+  <string name="open_releases">Open the releases page</string>
+  <string name="check_now">Check now</string>
+  <string name="update_every">Check every %1$d hours</string>
+  <string name="allow_install">Allow installing updates</string>
+  <string name="install_version">Install version %1$s</string>
+  <string name="update_ready">Update %1$s downloaded</string>
+  <string name="install">Install</string>
+  <string name="later">Later</string>
+  <string name="up_to_date">Up to date (latest %1$s)</string>
+  <string name="update_failed">Update failed: %1$s</string>
+  <string name="update_debug">Debug build: release APKs cannot update it</string>
 </resources>

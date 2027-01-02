@@ -1,6 +1,6 @@
 # KyaniteLauncher
 
-Small, fast Android launcher with the Kyanite look. No internet permission, no third party libraries.
+Small, fast Android launcher with the Kyanite look. No third party libraries. The network is used only by the optional updates, off by default.
 
 <img width="2630" height="3758" alt="ebbaf6c4-7794-49d3-81e4-bcb7ea1c2249" src="https://github.com/user-attachments/assets/4e8b7769-981f-45a9-86e5-6c8bd54bc520" />  
 
@@ -16,7 +16,8 @@ Small, fast Android launcher with the Kyanite look. No internet permission, no t
 - Nine themes, independent from the keyboard and the desktop.
 - Hide and lock apps (the lock uses your screen lock and only covers opening from this launcher).
 - Gestures in grid mode: swipe up to search, swipe down for notifications.
-- The `phone` command's permissions (contacts, SMS, calls, brightness, notifications) belong to the launcher, which has no internet. All are off until granted in **Phone commands**; sending an SMS and calling ask every time.
+- The `phone` command's permissions (contacts, SMS, calls, brightness, notifications) belong to the launcher, All are off until granted in **Phone commands**; sending an SMS and calling ask every time.
+- Updates from the GitHub releases (Settings > Updates): off, manual or automatic.
 - Android 7 or newer.
 
 Build: push to GitHub and download the APK from the Actions tab, or `gradle assembleDebug`.

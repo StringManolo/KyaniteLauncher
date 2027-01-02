@@ -135,6 +135,7 @@ class MainActivity : Activity() {
         super.onResume()
         applyFullscreen()
         Recovery.update(this)
+        Updater.checkIfDue(this)
         // notification dots
         if ((prefs.mode != Mode.TERMINAL || prefs.themeDock) && apps.isNotEmpty() && !listing && query.isEmpty()) render()
         if (prefs.setup > 1) setupStep()
@@ -636,7 +637,8 @@ class MainActivity : Activity() {
             listOf(mark(prefs.fullscreen, R.string.fullscreen), mark(prefs.recovery, R.string.recovery),
                 getString(R.string.setup_all), mark(prefs.advanced, R.string.advanced),
                 getString(R.string.lock_screen), mark(prefs.themeDock, R.string.theme_dock),
-                getString(R.string.workspaces, prefs.workspaces), getString(R.string.export), getString(R.string.import_))
+                getString(R.string.workspaces, prefs.workspaces), getString(R.string.export), getString(R.string.import_),
+                getString(R.string.updates_menu))
         choose(getString(R.string.settings), items) { which ->
             when (which) {
                 0 -> choose(getString(R.string.mode), Mode.values().map { getString(it.label) }) {
@@ -670,6 +672,7 @@ class MainActivity : Activity() {
                 }
                 12 -> pickBackup(true)
                 13 -> pickBackup(false)
+                14 -> Updater.menu(this)
                 2 -> hiddenApps()
                 3 -> phoneSettings()
                 7 -> confirmSetup()

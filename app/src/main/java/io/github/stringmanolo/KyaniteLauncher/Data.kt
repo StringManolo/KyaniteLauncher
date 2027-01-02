@@ -176,6 +176,22 @@ class Prefs(private val ctx: Context) {
     var workspaces: Int
         get() = p.getInt("workspaces", 4).coerceIn(1, 9)
         set(v) = p.edit().putInt("workspaces", v).apply()
+    /** "none", "manual" or "auto": see [Updater]. */
+    var updateMode: String
+        get() = p.getString("updateMode", "none") ?: "none"
+        set(v) = p.edit().putString("updateMode", v).apply()
+    var updateHours: Int
+        get() = p.getInt("updateHours", 8).coerceAtLeast(1)
+        set(v) = p.edit().putInt("updateHours", v).apply()
+    var updateChecked: Long
+        get() = p.getLong("updateChecked", 0L)
+        set(v) = p.edit().putLong("updateChecked", v).apply()
+    var updateInfo: String
+        get() = p.getString("updateInfo", "") ?: ""
+        set(v) = p.edit().putString("updateInfo", v).apply()
+    var updateOffered: String
+        get() = p.getString("updateOffered", "") ?: ""
+        set(v) = p.edit().putString("updateOffered", v).apply()
     var dock: List<String>
         get() = list("dock")
         set(v) = save("dock", v)

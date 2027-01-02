@@ -94,4 +94,20 @@
   <string name="exported">Ajustes guardados</string>
   <string name="imported">Ajustes restaurados</string>
   <string name="backup_failed">No se pudo usar ese archivo</string>
+  <string name="updates_menu">Actualizaciones</string>
+  <string name="updates">Actualizaciones (versión %1$s)</string>
+  <string name="update_none">Sin actualizaciones (nunca contacta con GitHub)</string>
+  <string name="update_manual">Manual (página de versiones en el navegador)</string>
+  <string name="update_auto">Automático (buscar, descargar y ofrecer instalar)</string>
+  <string name="open_releases">Abrir la página de versiones</string>
+  <string name="check_now">Buscar ahora</string>
+  <string name="update_every">Buscar cada %1$d horas</string>
+  <string name="allow_install">Permitir instalar actualizaciones</string>
+  <string name="install_version">Instalar la versión %1$s</string>
+  <string name="update_ready">Actualización %1$s descargada</string>
+  <string name="install">Instalar</string>
+  <string name="later">Más tarde</string>
+  <string name="up_to_date">Al día (última: %1$s)</string>
+  <string name="update_failed">Falló la actualización: %1$s</string>
+  <string name="update_debug">Versión de depuración: los APK publicados no la actualizan</string>
 </resources>

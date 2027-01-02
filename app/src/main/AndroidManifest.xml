@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-  <!-- No INTERNET permission on purpose. This one only lets the swipe down gesture open the notification shade. -->
+  <!-- Only for Updates, which are off by default: Updater.kt is the only code that uses the network. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- Lets the swipe down gesture open the notification shade. -->
   <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
   <!-- "phone" command of the terminal: all off until granted in the launcher's Phone commands -->
   <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -50,6 +53,9 @@
     </activity>
     <!-- "phone launcher ..." from KyaniteAndroid; the code lets only that app in -->
     <provider android:name=".ControlProvider" android:authorities="${applicationId}.control" android:exported="true" />
+
+    <!-- the answers of Android's installer to an update -->
+    <receiver android:name=".Installed" android:exported="false" />
 
     <activity android:name=".ConfirmActivity" android:exported="true" android:taskAffinity="" android:excludeFromRecents="true"
       android:theme="@android:style/Theme.Translucent.NoTitleBar" />
